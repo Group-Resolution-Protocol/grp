@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import { runAfterResourceRead } from "../test-support/read-before-resource-write.js";
 import { runRoomCli } from "./room-cli.js";
 
 function fixture(extra: Record<string, unknown> = {}) {
@@ -210,7 +211,7 @@ describe("scope-correct current-state observations", () => {
 describe("exact focused presentation and compact receipts", () => {
   const artifactId = "550e8400-e29b-41d4-a716-446655440000";
   const revision = (id: string, content: string) => ({
-    artifact: { id: artifactId },
+    artifact: { id: artifactId, revision: "artifact-state-1" },
     revision: {
       id,
       ordinal: id === "r1" ? 1 : 2,
@@ -291,7 +292,10 @@ describe("exact focused presentation and compact receipts", () => {
       throw new Error("unexpected post-mutation fetch");
     }) as typeof globalThis.fetch;
     expect(
-      await runRoomCli(["act", "review", "a1", "--revision=r2", "--approve"], f.io(fetch)),
+      await runAfterResourceRead(
+        ["act", "review", "a1", "--revision=r2", "--approve"],
+        f.io(fetch),
+      ),
     ).toBe(0);
     expect(calls).toHaveLength(3);
     expect(f.output.join("")).toContain("exact revision r2");
@@ -323,7 +327,7 @@ describe("bounded structured room reads", () => {
             };
       const fetch = vi.fn(async () => json(response)) as typeof globalThis.fetch;
       expect(
-        await runRoomCli(
+        await runAfterResourceRead(
           [
             "read",
             kind !== "skipped_prefix" ? "--snapshot" : "--since=5",
@@ -335,7 +339,7 @@ describe("bounded structured room reads", () => {
       ).toBe(0);
       let page = JSON.parse(f.output.at(-1) ?? "");
       while (page.delivery.next_argv) {
-        expect(await runRoomCli(page.delivery.next_argv, f.io(fetch))).toBe(0);
+        expect(await runAfterResourceRead(page.delivery.next_argv, f.io(fetch))).toBe(0);
         page = JSON.parse(f.output.at(-1) ?? "");
       }
       expect(page.ack_argv).toBeNull();
@@ -364,7 +368,9 @@ describe("bounded structured room reads", () => {
           page: { through_event: 1, room_event: 1, complete: true },
         }),
       ) as typeof globalThis.fetch;
-      expect(await runRoomCli(["read", "--json", `--max-chars=${budget}`], f.io(fetch))).toBe(0);
+      expect(
+        await runAfterResourceRead(["read", "--json", `--max-chars=${budget}`], f.io(fetch)),
+      ).toBe(0);
       const first = f.output.at(-1) ?? "";
       let page = JSON.parse(first);
       let count = 0;
@@ -373,7 +379,7 @@ describe("bounded structured room reads", () => {
       expect(page.coverage.eligible_ack_through_event).toBeNull();
       const replay = page.delivery.replay_argv;
       while (page.delivery.next_argv) {
-        expect(await runRoomCli(page.delivery.next_argv, f.io(fetch))).toBe(0);
+        expect(await runAfterResourceRead(page.delivery.next_argv, f.io(fetch))).toBe(0);
         const result = f.output.at(-1) ?? "";
         expect(result.length).toBeLessThanOrEqual(budget);
         page = JSON.parse(result);
@@ -383,17 +389,17 @@ describe("bounded structured room reads", () => {
       expect(f.state().observations).toMatchObject({ global: "41", conversation: "41" });
       expect(f.state().lastSeenSeq).toBe(0);
       const before = JSON.stringify(f.state());
-      expect(await runRoomCli(replay, f.io(fetch))).toBe(0);
+      expect(await runAfterResourceRead(replay, f.io(fetch))).toBe(0);
       expect(f.output.at(-1)).toBe(first);
       expect(JSON.stringify(f.state())).toBe(before);
       expect(fetch).toHaveBeenCalledTimes(1);
-      expect(await runRoomCli(["read", "--status", "--json"], f.io(fetch))).toBe(0);
+      expect(await runAfterResourceRead(["read", "--status", "--json"], f.io(fetch))).toBe(0);
       expect(JSON.parse(f.output.at(-1) ?? "").deliveries[0].complete).toBe(true);
       expect(fetch).toHaveBeenCalledTimes(1);
       const pastEnd = replay.map((arg: string) =>
         arg.startsWith("--continue=") ? arg.replace(/:\d+$/, `:${page.delivery.pages}`) : arg,
       );
-      expect(await runRoomCli(pastEnd, f.io(fetch))).toBe(1);
+      expect(await runAfterResourceRead(pastEnd, f.io(fetch))).toBe(1);
       expect(JSON.parse(f.output.at(-1) ?? "").error).toMatchObject({
         code: "delivery.complete",
         recovery: { next_argv: null },

@@ -59,7 +59,7 @@ describe("CLI information contract", () => {
     expect(text).toContain("not proof of external execution");
     expect(text.indexOf("Minimal work/report example:")).toBeLessThan(text.indexOf("Flags:"));
     expect(text).toContain("--completion=group");
-    expect(text).toContain("request-review pinned to --revision=REVISION_ID");
+    expect(text).toContain("read it and use request-review");
     expect(text).toContain("All-participant mode completes when every required report is in");
   });
 

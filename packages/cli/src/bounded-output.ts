@@ -51,6 +51,10 @@ interface Delivery {
   metadata?: Record<string, unknown>;
   capturedAt?: string;
   bookendedControls?: boolean;
+  compact?: boolean | undefined;
+  resourceObservations?:
+    | import("./resource-observations.js").ResourceObservationUpdate[]
+    | undefined;
 }
 
 export class OutputDeliveryError extends Error {
@@ -205,6 +209,26 @@ function frame(d: Delivery, index: number, prefix?: { through: number | undefine
       fresh_fetch_argv: fresh,
     })}\n`;
   }
+  if (d.compact) {
+    const acknowledgment =
+      ackThrough === null
+        ? ""
+        : `\nAcknowledge this delivered batch after incorporating it: ${String(c?._cli_ack_command).replace("{through}", String(ackThrough))}\n`;
+    const missing =
+      final && c && c._cli_ack_eligible === false
+        ? "\nThis read omits required content; acknowledgment is unavailable.\n"
+        : "";
+    const more = fresh
+      ? fresh.requires_ack_through === null
+        ? `\nCatch up: grp ${fresh.argv.join(" ")}\n`
+        : "\nMore room content remains. After acknowledging this batch, read again.\n"
+      : "";
+    if (d.pages.length === 1) return `${page.text}\n${acknowledgment}${missing}${more}`;
+    const next = final
+      ? "END OF DELIVERY."
+      : `Continue this exact delivery: ${d.command} --continue=${d.id}:${index + 1}`;
+    return `DELIVERY ${index + 1}/${d.pages.length} — ${final ? "FINAL fragment" : "INCOMPLETE"}.\n${next}\n\n${page.text}\n${next}\nReplay this page: ${d.command} --continue=${d.id}:${index}\n${acknowledgment}${missing}${more}`;
+  }
   const labels =
     page.labels.length <= 4 ? page.labels.join(", ") : `${page.labels[0]} … ${page.labels.at(-1)}`;
   const ack = eligible
@@ -352,6 +376,13 @@ export function writeBoundedOutput(options: {
   format?: "text" | "json";
   argv?: string[];
   metadata?: Record<string, unknown>;
+  resourceObservations?:
+    | import("./resource-observations.js").ResourceObservationUpdate[]
+    | undefined;
+  compact?: boolean | undefined;
+  resourcesComplete?: (
+    updates: import("./resource-observations.js").ResourceObservationUpdate[],
+  ) => void;
 }): void {
   if (
     options.maxChars !== undefined &&
@@ -439,6 +470,8 @@ export function writeBoundedOutput(options: {
         metadata: options.metadata ?? {},
         capturedAt: new Date().toISOString(),
         bookendedControls: true,
+        compact: options.compact,
+        resourceObservations: options.resourceObservations,
       };
       let budget = (d.maxChars ?? OUTPUT_PAGE_CHARS) - 512;
       for (;;) {
@@ -532,6 +565,7 @@ export function writeBoundedOutput(options: {
     // before save can repeat output, never coordination effects.
     if (!replay) {
       if (completion && (final || through !== undefined)) options.complete(completion);
+      if (final && d.resourceObservations) options.resourcesComplete?.(d.resourceObservations);
       d.next = index + 1;
       save();
     }

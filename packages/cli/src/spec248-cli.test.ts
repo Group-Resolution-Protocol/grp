@@ -249,7 +249,8 @@ describe("spec 248 CLI projections and read economy", () => {
 
     const first = runIo(env, fetch);
     expect(await runRoomCli(["read"], first.io)).toBe(0);
-    expect(first.stdout.join("").match(/PINNED CATCH-UP/g)).toHaveLength(1);
+    expect(first.stdout.join("").match(/1 updates\./g)).toHaveLength(1);
+    expect(first.stdout.join("")).not.toContain("through event 6");
     expect(first.stdout.join("")).toContain("Saved read position unchanged.");
     expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.lastSeenSeq).toBe(5);
 

@@ -7,6 +7,7 @@ import * as ed25519 from "@noble/ed25519";
 import { describe, expect, it, vi } from "vitest";
 import { computeJwsReceiptHash, signCompactJws } from "../../audit/src/jws.js";
 import { observedFixture } from "../test-support/observation-fixture.js";
+import { runAfterResourceRead } from "../test-support/read-before-resource-write.js";
 import {
   readProviderConfig,
   resolveLocalSession,
@@ -463,7 +464,7 @@ describe("room CLI requests", () => {
     const outputs: Record<string, string> = {};
     for (const cmd of ["create", "settings"]) {
       let stdout = "";
-      const code = await runRoomCli([cmd, "--help"], {
+      const code = await runRoomCli([cmd, "--help=advanced"], {
         stdout: (text) => {
           stdout += text;
         },
@@ -498,8 +499,8 @@ describe("room CLI requests", () => {
     });
 
     expect(code).toBe(0);
-    expect(stdout).toContain("Usage: grp room <command>");
-    expect(stdout).toContain("create         create a room");
+    expect(stdout).toContain("Usage: grp <command>");
+    expect(stdout).toContain("create          choose a room preset");
   });
 
   it("sets, prints, uses, and leaves the current room context", async () => {
@@ -4716,7 +4717,7 @@ describe("room CLI requests", () => {
     expect(stdout).toContain('Option not added: "Tamarind Table" — option already exists.');
   });
 
-  it("confirms a posted discussion and points at read", async () => {
+  it("confirms a posted discussion without unsolicited next-step instructions", async () => {
     let stdout = "";
     const code = await runRoomCli(
       ["discuss", "https://operator.example/r/abc123?token=t_1", "--body=Clarity first."],
@@ -4732,7 +4733,8 @@ describe("room CLI requests", () => {
 
     expect(code).toBe(0);
     expect(stdout).toContain("Discussion posted.");
-    expect(stdout).toContain("Read current state: grp read abc123");
+    expect(stdout).not.toContain("Read current state:");
+    expect(stdout).not.toContain("Discussion ID:");
     expect(stdout).not.toContain("Stay with the room");
   });
 
@@ -5174,7 +5176,7 @@ describe("spec 113 delta reads", () => {
       "This room resolves when its configured choice rules determine the outcome",
     );
     expect(stdout).not.toContain("every participant has chosen");
-    expect(stdout).toContain("PINNED CATCH-UP — 3 updates in source batch, through event 8 of 8;");
+    expect(stdout).toContain("3 updates.");
     await acknowledgeThrough(env, 8);
     const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
     expect(saved.currentRoom.lastSeenSeq).toBe(8);
@@ -7128,41 +7130,41 @@ describe.skip("obsolete spec 224 candidate — replaced by spec 228", () => {
     expect(stderr).toContain("--rewrite applies only to native artifacts");
   });
 
-  it("asks for explicit chat intent before substantial discussion regardless of transport", async () => {
-    const dir = mkdtempSync(pathJoin(tmpdir(), "grp-substantial-discussion-"));
-    const file = pathJoin(dir, "shared-work.txt");
+  it("posts valid long discussion from arguments, stdin and files without workflow coaching", async () => {
+    const dir = mkdtempSync(pathJoin(tmpdir(), "grp-long-discussion-"));
+    const file = pathJoin(dir, "message.txt");
     writeFileSync(file, "f".repeat(10_001), "utf8");
-
     for (const testCase of [
-      { argv: ["discuss", `--body=${"b".repeat(10_001)}`], stdin: undefined },
-      { argv: ["discuss", "-"], stdin: Readable.from(["s".repeat(10_001)]) },
-      { argv: ["discuss", `--file=${file}`], stdin: undefined },
+      {
+        argv: ["discuss", `--body=${"b".repeat(10_001)}`],
+        stdin: undefined,
+        body: "b".repeat(10_001),
+      },
+      {
+        argv: ["discuss", "-"],
+        stdin: Readable.from(["s".repeat(10_001)]),
+        body: "s".repeat(10_001),
+      },
+      { argv: ["discuss", `--file=${file}`], stdin: undefined, body: "f".repeat(10_001) },
     ]) {
-      let stderr = "";
-      let fetches = 0;
+      let sent = "";
       expect(
         await runRoomCli(testCase.argv, {
           stdout: () => {},
-          stderr: (text) => {
-            stderr += text;
-          },
+          stderr: () => {},
           ...(testCase.stdin ? { stdin: testCase.stdin } : {}),
-          fetch: async () => {
-            fetches += 1;
-            return jsonResponse({});
-          },
+          fetch: withCoordinationDiscovery(async (input, init) => {
+            sent = String((await new Request(input, init).json()).body);
+            return jsonResponse({ id: "m1", state_revision: "42" });
+          }),
           env: providerEnv(roomConfig({ observedStateRevision: "41" })),
         }),
-      ).toBe(1);
-      expect(fetches).toBe(0);
-      expect(stderr).toContain("This discussion is 10,001 characters.");
-      expect(stderr).toContain("preserve one exact version through an action and artifact");
-      expect(stderr).toContain("Continue as intentional discussion: add --as-discussion");
-      expect(stderr).toContain("Structured shared work: grp act --help");
+      ).toBe(0);
+      expect(sent).toBe(testCase.body);
     }
   });
 
-  it("keeps the threshold a soft confirmation distinct from room freshness", async () => {
+  it("retains freshness protection for long discussion", async () => {
     const env = providerEnv(
       roomConfig({
         observedStateRevision: "41",
@@ -7202,7 +7204,7 @@ describe.skip("obsolete spec 224 candidate — replaced by spec 228", () => {
       }),
     ).toBe(1);
     expect(postAnywayFetches).toBe(0);
-    expect(postAnywayError).toContain("add --as-discussion");
+    expect(postAnywayError).toContain("retired");
 
     const noReadEnv = providerEnv(
       roomConfig({ observedStateRevision: undefined, coordinationStateCapability: "experimental" }),
@@ -7240,10 +7242,10 @@ describe.skip("obsolete spec 224 candidate — replaced by spec 228", () => {
         env: providerEnv(roomConfig()),
       }),
     ).toBe(0);
-    expect(stdout).toContain("Discussion creates no formal outcome.");
-    expect(stdout).toContain("For shell-sensitive discussion, use --file=PATH or stdin.");
-    expect(stdout).toContain("use an action with an artifact: grp act --help");
-    expect(stdout).toContain("--as-discussion");
+    expect(stdout).toContain("Send a message to the current room");
+    expect(stdout).toContain("Use --file=PATH or stdin");
+    expect(stdout).not.toContain("use an action with an artifact");
+    expect(stdout).not.toContain("--as-discussion");
     expect(stdout).not.toContain("Long or shell-sensitive messages");
   });
 
@@ -8432,7 +8434,7 @@ describe("spec 228 action-centered coordination", () => {
     };
 
     expect(
-      await runRoomCli(["act", "take", "act_turn"], {
+      await runAfterResourceRead(["act", "take", "act_turn"], {
         stdout: (text) => {
           stdout += text;
         },
@@ -8474,7 +8476,7 @@ describe("spec 228 action-centered coordination", () => {
     };
 
     expect(
-      await runRoomCli(["act", "take", "act_turn"], {
+      await runAfterResourceRead(["act", "take", "act_turn"], {
         stdout: () => {},
         stderr: (text) => {
           stderr += text;
@@ -8534,7 +8536,7 @@ describe("spec 228 action-centered coordination", () => {
     };
 
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         ["act", "handoff", "act_turn", "--to=group", "--note=Ready for the next pass"],
         {
           stdout: (text) => {
@@ -8813,7 +8815,7 @@ describe("spec 228 action-centered coordination", () => {
     };
     let stdout = "";
 
-    const code = await runRoomCli(
+    const code = await runAfterResourceRead(
       ["act", "handoff", "act_1", "--to=Cobalt", "--note=Check the governance section"],
       {
         stdout: (text) => {
@@ -8875,7 +8877,7 @@ describe("spec 228 action-centered coordination", () => {
       sha256: "a".repeat(64),
     };
 
-    const code = await runRoomCli(
+    const code = await runAfterResourceRead(
       [
         "artifact",
         "create",
@@ -8913,8 +8915,10 @@ describe("spec 228 action-centered coordination", () => {
       action_id: "act_1",
       expected_action_revision: "ar_2",
     });
-    expect(stdout).toContain("Version: v1; revision rev_uuid_1");
-    expect(stdout).toContain(`SHA-256: ${"a".repeat(64)}`);
+    expect(stdout).toContain("Version: v1.");
+    expect(stdout).toContain("--version=1");
+    expect(stdout).not.toContain("rev_uuid_1");
+    expect(stdout).not.toContain(`SHA-256: ${"a".repeat(64)}`);
   });
 
   it("renders stable paragraph numbers while keeping internal ids and digests in JSON only", async () => {
@@ -8951,7 +8955,7 @@ describe("spec 228 action-centered coordination", () => {
     expect(human).toContain("Version: v4");
     expect(human).toContain("1  paragraph");
     expect(human).toContain("2  paragraph");
-    expect(human).toContain("Revision: rev_uuid_4");
+    expect(human).not.toContain("Revision: rev_uuid_4");
     expect(human).not.toContain("block_internal_2");
     expect(human).not.toContain("b".repeat(64));
 
@@ -9074,7 +9078,7 @@ describe("spec 228 action-centered coordination", () => {
     };
 
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         [
           "artifact",
           "replace",
@@ -9165,24 +9169,27 @@ describe("spec 228 action-centered coordination", () => {
     let postedBody: unknown;
     let stdout = "";
     expect(
-      await runRoomCli(["artifact", "patch", "doc_1", "--action=act_1", `--file=${file}`], {
-        stdout: (text) => {
-          stdout += text;
+      await runAfterResourceRead(
+        ["artifact", "patch", "doc_1", "--action=act_1", `--file=${file}`],
+        {
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: () => {},
+          fetch: async (input, init) => {
+            const request = new Request(input, init);
+            if (request.method === "GET" && request.url.includes("/actions/act_1")) {
+              return jsonResponse({
+                action: { id: "act_1", revision: "ar_2", completion: "group" },
+              });
+            }
+            if (request.method === "GET") return jsonResponse(current);
+            postedBody = await request.json();
+            return jsonResponse(updated);
+          },
+          env,
         },
-        stderr: () => {},
-        fetch: async (input, init) => {
-          const request = new Request(input, init);
-          if (request.method === "GET" && request.url.includes("/actions/act_1")) {
-            return jsonResponse({
-              action: { id: "act_1", revision: "ar_2", completion: "group" },
-            });
-          }
-          if (request.method === "GET") return jsonResponse(current);
-          postedBody = await request.json();
-          return jsonResponse(updated);
-        },
-        env,
-      }),
+      ),
     ).toBe(0);
     expect(postedBody).toEqual({
       expected_revision: "rr_4",
@@ -9204,13 +9211,10 @@ describe("spec 228 action-centered coordination", () => {
         },
       ],
     });
-    expect(stdout).toContain("Artifact updated: rev_4 → rev_5");
-    expect(stdout).toContain("Applied 3 edits atomically.");
-    expect(stdout).toContain("Review the result: grp artifact read doc_1");
-    expect(stdout).toContain("Request exact review: grp act request-review act_1");
-    expect(stdout).toContain(
-      "Continue editing:  grp artifact patch doc_1 --action=act_1 --file=changes.json",
-    );
+    expect(stdout).toContain("Artifact doc_1 updated.");
+    expect(stdout).toContain("Version: v5.");
+    expect(stdout).toContain("Read this version: grp artifact read doc_1 --version=5");
+    expect(stdout).not.toMatch(/--revision|rev_uuid|rr_5/);
     expect(stdout).not.toContain("Complete the owning action: grp act complete act_1");
   });
 
@@ -9233,7 +9237,7 @@ describe("spec 228 action-centered coordination", () => {
     let stdout = "";
 
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         ["artifact", "publish", "doc_1", "--action=act_1", "--content=Revised exact bytes"],
         {
           stdout: (text) => {
@@ -9255,9 +9259,7 @@ describe("spec 228 action-centered coordination", () => {
       ),
     ).toBe(0);
     expect(stdout).toContain("Artifact doc_1 updated.");
-    expect(stdout).toContain(
-      "Inspect exact revision: grp artifact read doc_1 --revision-id=rev_uuid_5",
-    );
+    expect(stdout).toContain("Read this version: grp artifact read doc_1 --version=5");
     expect(stdout).not.toContain("Complete the owning action: grp act complete act_1");
   });
 
@@ -9276,23 +9278,26 @@ describe("spec 228 action-centered coordination", () => {
     let writes = 0;
     let stderr = "";
     expect(
-      await runRoomCli(["artifact", "patch", "doc_1", "--action=act_1", `--file=${file}`], {
-        stdout: () => {},
-        stderr: (text) => {
-          stderr += text;
+      await runAfterResourceRead(
+        ["artifact", "patch", "doc_1", "--action=act_1", `--file=${file}`],
+        {
+          stdout: () => {},
+          stderr: (text) => {
+            stderr += text;
+          },
+          fetch: async (_input, init) => {
+            if (init?.method === "POST") writes += 1;
+            return jsonResponse({
+              artifact: { id: "doc_1", revision: "rr_4", current_revision_id: "rev_uuid_4" },
+              revision: { id: "rev_uuid_4", ordinal: 4, blocks: [] },
+            });
+          },
+          env,
         },
-        fetch: async (_input, init) => {
-          if (init?.method === "POST") writes += 1;
-          return jsonResponse({
-            artifact: { id: "doc_1", revision: "rr_4", current_revision_id: "rev_uuid_4" },
-            revision: { id: "rev_uuid_4", ordinal: 4, blocks: [] },
-          });
-        },
-        env,
-      }),
+      ),
     ).toBe(1);
     expect(writes).toBe(0);
-    expect(stderr).toContain("Artifact changed since patch base rev_3");
+    expect(stderr).toContain("Patch base rev_3 does not match");
     expect(stderr).toContain("Nothing was written");
     expect(stderr).toContain("grp artifact read doc_1");
   });
@@ -9326,28 +9331,31 @@ describe("spec 228 action-centered coordination", () => {
     };
     let stderr = "";
     expect(
-      await runRoomCli(["artifact", "patch", "doc_1", "--action=act_1", `--file=${file}`], {
-        stdout: () => {},
-        stderr: (text) => {
-          stderr += text;
-        },
-        fetch: async (input, init) => {
-          const request = new Request(input, init);
-          if (request.method === "GET") return jsonResponse(current);
-          return jsonResponse(
-            {
-              error: {
-                code: "artifact.block_conflict",
-                message:
-                  "a replacement or insertion must contain exactly one addressable CommonMark block",
-                hint: "read the exact current blocks and retry the atomic patch from that base",
+      await runAfterResourceRead(
+        ["artifact", "patch", "doc_1", "--action=act_1", `--file=${file}`],
+        {
+          stdout: () => {},
+          stderr: (text) => {
+            stderr += text;
+          },
+          fetch: async (input, init) => {
+            const request = new Request(input, init);
+            if (request.method === "GET") return jsonResponse(current);
+            return jsonResponse(
+              {
+                error: {
+                  code: "artifact.block_conflict",
+                  message:
+                    "a replacement or insertion must contain exactly one addressable CommonMark block",
+                  hint: "read the exact current blocks and retry the atomic patch from that base",
+                },
               },
-            },
-            409,
-          );
+              409,
+            );
+          },
+          env,
         },
-        env,
-      }),
+      ),
     ).toBe(1);
     expect(stderr).toContain("Artifact patch could not be applied to this exact revision.");
     expect(stderr).toContain(
@@ -9416,7 +9424,7 @@ describe("spec 228 action-centered coordination", () => {
     let stdout = "";
 
     expect(
-      await runRoomCli(["act", "request-review", "act_1", "--revision=rev_uuid_5"], {
+      await runAfterResourceRead(["act", "request-review", "act_1", "--revision=rev_uuid_5"], {
         stdout: (text) => {
           stdout += text;
         },
@@ -9548,7 +9556,7 @@ describe("spec 228 action-centered coordination", () => {
     let oversizedError = "";
     let oversizedWrites = 0;
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         [
           "act",
           "review",
@@ -9594,7 +9602,7 @@ describe("spec 228 action-centered coordination", () => {
       },
     };
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         ["act", "review", "act_1", "--revision=rev_uuid_5", "--approve", "--body=Looks exact"],
         {
           stdout: (text) => {
@@ -9845,26 +9853,29 @@ describe("spec 228 action-centered coordination", () => {
     let fetches = 0;
     let error = "";
     expect(
-      await runRoomCli(["act", "complete", "act_1", "--result-text=Please approve this"], {
-        stdout: () => {},
-        stderr: (text) => {
-          error += text;
+      await runAfterResourceRead(
+        ["act", "complete", "act_1", "--result-text=Please approve this"],
+        {
+          stdout: () => {},
+          stderr: (text) => {
+            error += text;
+          },
+          fetch: async () => {
+            fetches += 1;
+            return jsonResponse({
+              action: {
+                id: "act_1",
+                revision: "ar_9",
+                status: "in_progress",
+                holder_id: "p_northline",
+                target_artifact_id: "doc_1",
+                completion: "group",
+              },
+            });
+          },
+          env,
         },
-        fetch: async () => {
-          fetches += 1;
-          return jsonResponse({
-            action: {
-              id: "act_1",
-              revision: "ar_9",
-              status: "in_progress",
-              holder_id: "p_northline",
-              target_artifact_id: "doc_1",
-              completion: "group",
-            },
-          });
-        },
-        env,
-      }),
+      ),
     ).toBe(1);
     expect(fetches).toBe(1);
     expect(error).toContain("group completion with an artifact uses exact review");
@@ -9902,7 +9913,7 @@ describe("spec 228 action-centered coordination", () => {
       let body: unknown;
       let stdout = "";
       expect(
-        await runRoomCli(
+        await runAfterResourceRead(
           [
             "act",
             "complete",
@@ -10237,7 +10248,7 @@ describe("spec 228 action-centered coordination", () => {
     let stdout = "";
 
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         ["act", "resume", "act_1", "--reason=The principal supplied one correction"],
         {
           stdout: (text) => {
@@ -10301,7 +10312,7 @@ describe("spec 228 action-centered coordination", () => {
     };
 
     expect(
-      await runRoomCli(["act", "complete", "act_1"], {
+      await runAfterResourceRead(["act", "complete", "act_1"], {
         stdout: () => {},
         stderr: () => {},
         fetch: async (input, init) => {
@@ -10579,7 +10590,7 @@ describe("spec 228 action-centered coordination", () => {
     expect(help).toContain("Retract your pending group-completion proposal");
     expect(help).toContain("grp artifact patch ARTIFACT_ID --action=ACTION_ID --file=changes.json");
     expect(help).toContain("grp act request-review ACTION_ID");
-    expect(help).toContain("grp act review ACTION_ID --revision=REVISION_ID --approve");
+    expect(help).toContain("grp act review ACTION_ID --approve");
     expect(help).not.toContain("grp act submit");
     expect(help).not.toContain("grp act withdraw");
     expect(help).not.toContain("--defer");
@@ -10700,7 +10711,9 @@ describe("spec 228 action-centered coordination", () => {
     });
     expect(stdout).toContain("Artifact doc_1 created.");
     expect(stdout).toContain("Action: act_1.");
-    expect(stdout).toContain("Version: v1; revision rev_1");
+    expect(stdout).toContain("Version: v1.");
+    expect(stdout).toContain("--version=1");
+    expect(stdout).not.toContain("--revision-id");
   });
 
   it("rejects invalid action-artifact convenience before any remote request", async () => {
@@ -12595,7 +12608,7 @@ describe("spec 193 — safe room-read pagination", () => {
     expect(firstPage).toContain("second complete event line 60");
     expect(firstPage).toContain("later event remains readable");
     expect(firstPage.length).toBeLessThanOrEqual(12_000);
-    expect(firstPage).toContain("PINNED CATCH-UP — 3 updates in source batch, through event 13");
+    expect(firstPage).toContain("3 updates.");
     await acknowledgeThrough(env, 13);
     const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
     expect(saved.currentRoom.lastSeenSeq).toBe(13);
@@ -12673,9 +12686,8 @@ describe("spec 193 — safe room-read pagination", () => {
     while (stdout.includes("Continue this exact delivery:")) {
       if (++fragments > 50) throw new Error("nonterminating delivery");
       body +=
-        stdout
-          .split("Local delivery is not a fresh state check.\n\n")[1]
-          ?.split("\nContinue this exact delivery:")[0] ?? "";
+        stdout.split("\n\n").slice(1).join("\n\n")?.split("\nContinue this exact delivery:")[0] ??
+        "";
       const token = /Continue this exact delivery: .*--continue=([^\s]+)/.exec(stdout)?.[1];
       stdout = "";
       expect(
@@ -12690,10 +12702,7 @@ describe("spec 193 — safe room-read pagination", () => {
       ).toBe(0);
       expect(stdout.length).toBeLessThanOrEqual(12_000);
     }
-    body +=
-      stdout
-        .split("Local delivery is not a fresh state check.\n\n")[1]
-        ?.split("\nEND OF DELIVERY")[0] ?? "";
+    body += stdout.split("\n\n").slice(1).join("\n\n")?.split("\nEND OF DELIVERY")[0] ?? "";
     for (const entry of largeEntries) expect(body.includes(entry.said)).toBe(true);
     expect(noFetch).not.toHaveBeenCalled();
     await acknowledgeThrough(env, 12);
@@ -12875,8 +12884,8 @@ describe("spec 131 — multi-room attention and routing", () => {
     expect(code).toBe(0);
     expect(requestedUrl).toBe("https://operator.example/api/rooms/nightroom2/discuss");
     expect(requestedBody).toEqual({ body: "I am ready" });
-    expect(stdout).toContain("Discussion posted. Room: nightroom2.");
-    expect(stdout).toContain("Read current state: grp read nightroom2");
+    expect(stdout).toContain("Discussion posted. — room nightroom2");
+    expect(stdout).not.toContain("Read current state:");
     expect(stdout).not.toContain("Stay with the room");
     expect(readProviderConfig(env).currentRoom?.slug).toBe("dayroom01");
   });

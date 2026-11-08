@@ -51,6 +51,11 @@ import {
   setRoomSpeakingTurn,
   updateProviderConfig,
 } from "./provider-config.js";
+import {
+  type ResourceObservationUpdate,
+  rememberResourceObservation,
+  resourceObservation,
+} from "./resource-observations.js";
 import { type CliCreateAccess, resolveCliCreateAccess } from "./room-access.js";
 
 export interface ParsedArgs {
@@ -572,7 +577,7 @@ export async function runRoomCli(argv: string[], io: Partial<RoomCliIo> = {}): P
   const [command, maybeTarget] = parsed.positionals;
 
   if (!command || command === "help" || command === "--help" || command === "-h") {
-    printRoomHelp(resolvedIo.stdout);
+    printRoomHelp(resolvedIo.stdout, parsed.flags.help === "advanced");
     return 0;
   }
   if (wantsRoomHelp(parsed)) {
@@ -609,7 +614,7 @@ export async function runRoomCli(argv: string[], io: Partial<RoomCliIo> = {}): P
         ))
         ? `${command === "act" ? "action" : command}:${subcommand}`
         : command;
-    printCommandHelp(helpCommand, resolvedIo.stdout);
+    printCommandHelp(helpCommand, resolvedIo.stdout, parsed.flags.help === "advanced");
     return 0;
   }
 
@@ -1189,6 +1194,7 @@ function assertNoIgnoredPositionals(parsed: ParsedArgs): void {
 function wantsRoomHelp(parsed: ParsedArgs): boolean {
   return (
     parsed.flags.help === "true" ||
+    parsed.flags.help === "advanced" ||
     parsed.flags.h === "true" ||
     parsed.positionals.slice(1).includes("-h")
   );
@@ -1218,7 +1224,6 @@ function resolveIo(io: Partial<RoomCliIo>): RoomCliIo {
 const ROOM_REFERENCE_FLAG_KEYS = ["base", "host", "provider", "token", "password"];
 const ROOM_AUTHENTICATED_REFERENCE_FLAG_KEYS = [...ROOM_REFERENCE_FLAG_KEYS, "bearer", "mandate"];
 const ROOM_ACTION_OUTPUT_FLAG_KEYS = ["json", "quiet"];
-const SUBSTANTIAL_DISCUSSION_CHARACTERS = 10_000;
 const REVIEW_BODY_MAX_CHARACTERS = 32_000;
 
 function roomFlagSet(...groups: string[][]): ReadonlySet<string> {
@@ -2434,6 +2439,134 @@ function renderRoomCreated(
   return `${lines.join("\n")}\n`;
 }
 
+function resourceScope(ref: RoomRef, flags: Record<string, string>, io: RoomCliIo): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        ref.baseUrl,
+        ref.slug,
+        resolvePersonaSelection(io.env)?.name ?? null,
+        callerIdentity(ref, io.env).participantId,
+        authFromFlags(flags, ref, io.env),
+        flags.password ?? ref.password,
+      ]),
+    )
+    .digest("hex");
+}
+
+const resourceReadStarts = new WeakMap<RoomCliIo, Map<string, string | null>>();
+function resourceStart(
+  ref: RoomRef,
+  flags: Record<string, string>,
+  io: RoomCliIo,
+  key: string,
+): string | null {
+  const scope = resourceScope(ref, flags, io);
+  let starts = resourceReadStarts.get(io);
+  if (!starts) {
+    starts = new Map();
+    resourceReadStarts.set(io, starts);
+  }
+  const scopedKey = `${scope}:${key}`;
+  if (!starts.has(scopedKey))
+    starts.set(
+      scopedKey,
+      resourceObservation(providerConfigPath(io.env), scope, key)?.generation ?? null,
+    );
+  return starts.get(scopedKey) ?? null;
+}
+function resourceUpdate(
+  ref: RoomRef,
+  flags: Record<string, string>,
+  io: RoomCliIo,
+  key: string,
+  value: Record<string, unknown>,
+): ResourceObservationUpdate {
+  return {
+    scope: resourceScope(ref, flags, io),
+    key,
+    before: resourceStart(ref, flags, io, key),
+    value,
+  };
+}
+function saveResourceUpdates(io: RoomCliIo, updates: ResourceObservationUpdate[]): void {
+  try {
+    for (const update of updates) rememberResourceObservation(providerConfigPath(io.env), update);
+  } catch {
+    io.stderr(
+      "Could not save local resource observation. Read the resource before another edit; any successful write remains committed.\n",
+    );
+  }
+}
+function observedResource(
+  ref: RoomRef,
+  flags: Record<string, string>,
+  io: RoomCliIo,
+  kind: "action" | "artifact",
+  id: string,
+): Record<string, unknown> {
+  const key = `${kind}:${id}`;
+  resourceStart(ref, flags, io, key);
+  const value = resourceObservation(
+    providerConfigPath(io.env),
+    resourceScope(ref, flags, io),
+    key,
+  )?.value;
+  if (!value)
+    throw new Error(
+      `Read ${kind} ${id} before changing it. No mutation was sent.\n${grpCommand(`${kind === "action" ? "act" : "artifact"} read ${id}${roomHintArg(ref.slug, ref, io.env)}`)}`,
+    );
+  return value;
+}
+function actionObservationValue(response: unknown): Record<string, unknown> {
+  const action = actionFromResponse(response);
+  return Object.fromEntries(
+    ["id", "revision", "status", "completion", "target_artifact_id", "review"]
+      .filter((key) => action[key] !== undefined)
+      .map((key) => [key, action[key]]),
+  );
+}
+function artifactObservationValue(
+  response: unknown,
+  ref: RoomRef,
+  io: RoomCliIo,
+): Record<string, unknown> | undefined {
+  const descriptor = artifactResponseDescriptor(response);
+  if (!descriptor?.resourceRevision || !descriptor.revisionId) return undefined;
+  const record = isRecord(response) ? response : {};
+  const revision = isRecord(record.revision)
+    ? record.revision
+    : isRecord(record.current_revision)
+      ? record.current_revision
+      : {};
+  const reviews = Array.isArray(record.reviews) ? record.reviews.filter(isRecord) : [];
+  const own = reviews.find(
+    (review) => review.reviewer_id === callerIdentity(ref, io.env).participantId,
+  );
+  return {
+    ...descriptor,
+    ownReviewRevision: stringOrNull(own?.revision),
+    blocks: Array.isArray(revision.blocks)
+      ? revision.blocks.filter(isRecord).map((block) => ({
+          id: block.id,
+          number: block.number,
+          content_sha256: block.content_sha256,
+        }))
+      : undefined,
+  };
+}
+function artifactObservationUpdates(
+  response: unknown,
+  ref: RoomRef,
+  flags: Record<string, string>,
+  io: RoomCliIo,
+): ResourceObservationUpdate[] {
+  const value = artifactObservationValue(response, ref, io);
+  return value
+    ? [resourceUpdate(ref, flags, io, `artifact:${String(value.artifactId)}`, value)]
+    : [];
+}
+
 function boundedReadOutput(
   rendered: string | undefined,
   command: string,
@@ -2444,6 +2577,7 @@ function boundedReadOutput(
   units?: OutputUnit[],
   label?: string,
   source?: Record<string, unknown>,
+  resourceUpdates?: ResourceObservationUpdate[],
 ): void {
   let completion = readCompletion;
   if (completion)
@@ -2543,6 +2677,7 @@ function boundedReadOutput(
   if (flags.full === "true") {
     io.stdout(text ?? "");
     if (completion) persistObservedStateRevisionFromRead(ref, completion, io.env);
+    if (resourceUpdates) saveResourceUpdates(io, resourceUpdates);
     return;
   }
   writeBoundedOutput({
@@ -2590,6 +2725,9 @@ function boundedReadOutput(
     completion,
     stdout: io.stdout,
     complete: (response) => persistObservedStateRevisionFromRead(ref, response, io.env),
+    resourceObservations: resourceUpdates,
+    resourcesComplete: (updates) => saveResourceUpdates(io, updates),
+    compact: true,
   });
 }
 
@@ -3482,7 +3620,7 @@ function renderRoomDelta(
   const roomEvent = numberOrNull(page.room_event) ?? throughEvent;
   const complete = !options.moreUnread && page.complete !== false;
   const catchUpLabel = options.outputUnits
-    ? `PINNED CATCH-UP — ${entries.length} updates in source batch, through event ${throughEvent} of ${roomEvent}; ${complete ? "source reaches fetched head" : "more host pages remain"}. Delivery progress is separate.`
+    ? `${entries.length} updates${complete ? "" : "; more room content remains"}.`
     : `${complete ? "COMPLETE" : "PARTIAL"} CATCH-UP — ${entries.length} update${entries.length === 1 ? "" : "s"} shown, through event ${throughEvent} of ${roomEvent}.`;
   const lines = [catchUpLabel, state ? `${slug} — ${state}` : `Room ${slug}`];
   let unitStart = 0;
@@ -3613,7 +3751,7 @@ function renderPhasedRoomDelta(
   const roomEvent = numberOrNull(page.room_event) ?? throughEvent;
   const complete = !options.moreUnread && page.complete !== false;
   const label = options.outputUnits
-    ? `PINNED CATCH-UP — ${entries.length} updates in source batch, through event ${throughEvent} of ${roomEvent}; ${complete ? "source reaches fetched head" : "more host pages remain"}. Delivery progress is separate.`
+    ? `${entries.length} updates${complete ? "" : "; more room content remains"}.`
     : `${complete ? "COMPLETE" : "PARTIAL"} CATCH-UP — ${entries.length} update${entries.length === 1 ? "" : "s"} shown, through event ${throughEvent} of ${roomEvent}.`;
   const lines = [label, `Room ${String(response.slug ?? ref.slug)}`];
   let unitStart = 0;
@@ -4231,18 +4369,6 @@ async function roomDiscuss(
     effective = { ...flags, body: await readAll(io.stdin) };
   }
   const body = requireFlag(effective, "body");
-  if (body.length > SUBSTANTIAL_DISCUSSION_CHARACTERS && flags["as-discussion"] !== "true") {
-    throw new Error(
-      [
-        `This discussion is ${body.length.toLocaleString("en-US")} characters.`,
-        "",
-        "Discussion exchanges context. An action tracks work and completion; an optional artifact records versions. External work need not be copied into GRP.",
-        "",
-        "Continue as intentional discussion: add --as-discussion",
-        `Structured shared work: ${grpCommand("act --help")}`,
-      ].join("\n"),
-    );
-  }
   let turnConsumed = false;
   const response = await actionRequest(
     ref,
@@ -4472,13 +4598,16 @@ async function roomAction(
       return;
     }
   }
-  const current = await experimentalResourceRequest(
-    ref,
-    `/actions/${encodeURIComponent(id)}`,
-    flags,
-    io,
-    "GET",
-  );
+  resourceStart(ref, flags, io, `action:${id}`);
+  const reading =
+    operation === "read" ||
+    operation === "reviews" ||
+    (operation === "review" && flags.approve !== "true" && flags["request-changes"] !== "true");
+  const current = reading
+    ? await experimentalResourceRequest(ref, `/actions/${encodeURIComponent(id)}`, flags, io, "GET")
+    : operation === "review-note"
+      ? null
+      : { action: observedResource(ref, flags, io, "action", id) };
   if (operation === "read") {
     await writeActionResponse(current, ref, flags, io, "read");
     return;
@@ -4559,33 +4688,16 @@ async function roomAction(
   const currentAction = actionFromResponse(current);
   const expectedRevision = requireActionRevision(currentAction);
   if (operation === "request-review") {
-    const pinnedRevision = flags.revision?.trim();
-    if (!pinnedRevision) {
-      throw new Error(
-        "request-review records your approval. Read the intended artifact, then pin it with --revision=REVISION_ID; no review was requested.",
-      );
-    }
     const artifactId = stringOrNull(currentAction.target_artifact_id);
     if (!artifactId) throw new Error("this action has no artifact to review");
-    if (actionCompletionFromWire(currentAction.completion) !== "group") {
+    if (actionCompletionFromWire(currentAction.completion) !== "group")
       throw new Error("exact artifact review requires an action started with --completion=group");
-    }
-    const exact = await experimentalResourceRequest(
-      ref,
-      `/artifacts/${encodeURIComponent(artifactId)}`,
-      flags,
-      io,
-      "GET",
-    );
-    const descriptor = artifactResponseDescriptor(exact);
-    if (!descriptor?.resourceRevision || !descriptor.revisionId) {
-      throw new Error("host did not return the exact current artifact revision");
-    }
-    if (descriptor.revisionId !== pinnedRevision) {
+    const descriptor = observedResource(ref, flags, io, "artifact", artifactId);
+    const pinnedRevision = flags.revision?.trim() ?? String(descriptor.revisionId);
+    if (descriptor.revisionId !== pinnedRevision)
       throw new Error(
-        `review revision mismatch: current artifact is ${descriptor.revisionId}, not ${pinnedRevision}; no approval was recorded. Read the new bytes before choosing whether to endorse them.`,
+        "Read the selected artifact version before requesting review. No approval was recorded.",
       );
-    }
     const response = await experimentalResourceRequest(
       ref,
       `/actions/${encodeURIComponent(id)}/request-review`,
@@ -4612,12 +4724,7 @@ async function roomAction(
       throw new Error("choose either --approve or --request-changes");
     }
     const hasDisposition = approve || requestChanges;
-    const pinnedRevision = flags.revision?.trim();
-    if (hasDisposition && !pinnedRevision) {
-      throw new Error(
-        "formal review responses must pin the exact artifact revision with --revision=REVISION_ID",
-      );
-    }
+    const pinnedRevision = flags.revision?.trim() ?? (hasDisposition ? revisionId : undefined);
     if (!review || !artifactId || !revisionId || stringOrNull(review.state) !== "pending") {
       if (hasDisposition && pinnedRevision) {
         const knownClosedTarget =
@@ -4657,16 +4764,26 @@ async function roomAction(
         `review revision mismatch: the pending round targets ${revisionId}, not ${pinnedRevision}`,
       );
     }
-    const exact = await experimentalResourceRequest(
-      ref,
-      `/artifacts/${encodeURIComponent(artifactId)}`,
-      flags,
-      io,
-      "GET",
-      undefined,
-      false,
-      { revision: revisionId },
-    );
+    resourceStart(ref, flags, io, `artifact:${artifactId}`);
+    const observed = hasDisposition
+      ? observedResource(ref, flags, io, "artifact", artifactId)
+      : undefined;
+    if (observed && observed.revisionId !== revisionId)
+      throw new Error(
+        `Read the artifact version under review before responding. No approval was recorded.\n${grpCommand(`act review ${id}${roomHintArg(ref.slug, ref, io.env)}`)}`,
+      );
+    const exact = hasDisposition
+      ? null
+      : await experimentalResourceRequest(
+          ref,
+          `/artifacts/${encodeURIComponent(artifactId)}`,
+          flags,
+          io,
+          "GET",
+          undefined,
+          false,
+          { revision: revisionId },
+        );
     if (!approve && !requestChanges) {
       const history = await experimentalResourceRequest(
         ref,
@@ -4695,6 +4812,10 @@ async function roomAction(
               { revision: baseRevisionId },
             )
           : null;
+      const updates = [
+        resourceUpdate(ref, flags, io, `action:${id}`, actionObservationValue(current)),
+        ...artifactObservationUpdates(exact, ref, flags, io),
+      ];
       if (isBulkJson(flags)) {
         io.stdout(
           renderJson({
@@ -4705,6 +4826,7 @@ async function roomAction(
             review_presentation: presentation,
           }),
         );
+        saveResourceUpdates(io, updates);
       } else {
         boundedReadOutput(
           renderActionReviewSurface(
@@ -4728,6 +4850,7 @@ async function roomAction(
             base: artifactResponseDescriptor(baseExact) ?? null,
             target: artifactResponseDescriptor(exact) ?? null,
           },
+          updates,
         );
       }
       return;
@@ -4740,12 +4863,6 @@ async function roomAction(
     if (approve && body !== undefined && !body.trim()) {
       throw new Error("approval commentary must be non-empty when --body or --file is supplied");
     }
-    const exactRecord = isRecord(exact) ? exact : {};
-    const reviews = Array.isArray(exactRecord.reviews) ? exactRecord.reviews.filter(isRecord) : [];
-    const callerId = callerIdentity(ref, io.env).participantId;
-    const ownReview = callerId
-      ? reviews.find((candidate) => stringOrNull(candidate.reviewer_id) === callerId)
-      : undefined;
     let response: unknown;
     try {
       response = await experimentalResourceRequest(
@@ -4759,9 +4876,7 @@ async function roomAction(
           artifact_revision_id: revisionId,
           disposition: approve ? "approve" : "changes_requested",
           body,
-          expected_review_revision: ownReview
-            ? (stringOrNull(ownReview.revision) ?? undefined)
-            : undefined,
+          expected_review_revision: stringOrNull(observed?.ownReviewRevision) ?? undefined,
         },
         false,
       );
@@ -5061,6 +5176,41 @@ async function writeActionResponse(
 ): Promise<void> {
   const projection = isRecord(response) ? response : {};
   const action = actionFromResponse(response);
+  const update = resourceUpdate(
+    ref,
+    flags,
+    io,
+    `action:${String(action.id)}`,
+    actionObservationValue(response),
+  );
+  const emit = (text: string) => {
+    io.stdout(text);
+    if (event !== "read" || flags.quiet !== "true") {
+      const updates = [update];
+      // Exact own-review receipts advance only that observed version. A peer's
+      // review or a newer artifact included elsewhere cannot supply this fence.
+      const reviews = Array.isArray(projection.reviews) ? projection.reviews.filter(isRecord) : [];
+      const own = reviews.find(
+        (review) => review.reviewer_id === callerIdentity(ref, io.env).participantId,
+      );
+      const artifactId = stringOrNull(action.target_artifact_id);
+      if (own && artifactId) {
+        const previous = resourceObservation(
+          providerConfigPath(io.env),
+          resourceScope(ref, flags, io),
+          `artifact:${artifactId}`,
+        )?.value;
+        if (previous && previous.revisionId === own.artifact_revision_id)
+          updates.push(
+            resourceUpdate(ref, flags, io, `artifact:${artifactId}`, {
+              ...previous,
+              ownReviewRevision: own.revision,
+            }),
+          );
+      }
+      saveResourceUpdates(io, updates);
+    }
+  };
   if (
     [
       "started",
@@ -5077,22 +5227,20 @@ async function writeActionResponse(
       "cancel",
     ].includes(event)
   ) {
-    if (isJson(flags)) io.stdout(renderJson(response));
-    else if (flags.quiet === "true") io.stdout(`${stringOrNull(action.id) ?? ""}\n`);
+    if (isJson(flags)) emit(renderJson(response));
+    else if (flags.quiet === "true") emit(`${stringOrNull(action.id) ?? ""}\n`);
     else {
       const id = stringOrNull(action.id) ?? "unknown";
       const review = isRecord(action.review) ? action.review : {};
       const receiptEvent = event === "complete" ? "completion recorded" : event;
       const lines = [
-        `Action ${id} ${receiptEvent}. Room: ${ref.slug}.`,
-        `State: ${stringOrNull(action.status) ?? "unknown"}; action revision ${stringOrNull(action.revision) ?? "unknown"}; completion ${stringOrNull(action.completion) ?? "unknown"}.`,
+        `Action ${id} ${receiptEvent}.${writeDestinationNote(ref, io.env)}`,
+        `State: ${stringOrNull(action.status) ?? "unknown"}; completion ${stringOrNull(action.completion) ?? "unknown"}.`,
       ];
       if (action.holder_id) lines.push(`Holder: ${String(action.holder_id)}.`);
       const result = isRecord(action.result) ? action.result : {};
       if (result.kind === "artifact_revision" && isRecord(result.reference)) {
-        lines.push(
-          `Result artifact: ${String(result.reference.artifact_id)}; revision ${String(result.reference.revision_id)}; SHA-256 ${String(result.reference.sha256 ?? "unavailable")}.`,
-        );
+        lines.push(`Result artifact: ${String(result.reference.artifact_id)}.`);
       }
       if (event === "completion proposed")
         lines.push(
@@ -5114,12 +5262,12 @@ async function writeActionResponse(
       lines.push(
         `Inspect action: ${grpCommand(`act read ${id}${roomHintArg(ref.slug, ref, io.env)}`)}`,
       );
-      io.stdout(`${lines.join("\n")}\n`);
+      emit(`${lines.join("\n")}\n`);
     }
     return;
   }
   if (foregroundFromResponse(response) && !isJson(flags) && flags.quiet !== "true") {
-    io.stdout(renderPhasedActionReceipt(action, event, projection, ref, io.env));
+    emit(renderPhasedActionReceipt(action, event, projection, ref, io.env));
     return;
   }
   const review = isRecord(action.review) ? action.review : null;
@@ -5140,7 +5288,7 @@ async function writeActionResponse(
         )
       : null;
   if (isJson(flags)) {
-    io.stdout(
+    emit(
       renderJson(
         exactArtifact && isRecord(response)
           ? { ...response, exact_artifact: exactArtifact }
@@ -5150,11 +5298,11 @@ async function writeActionResponse(
     return;
   }
   if (flags.quiet === "true") {
-    io.stdout(`${stringOrNull(action.id) ?? ""}\n`);
+    emit(`${stringOrNull(action.id) ?? ""}\n`);
     return;
   }
   const full = await fullRoomForResource(ref, flags, io);
-  io.stdout(renderActionState(action, ref, io.env, full, event, exactArtifact, projection));
+  emit(renderActionState(action, ref, io.env, full, event, exactArtifact, projection));
 }
 
 function renderPhasedActionReceipt(
@@ -5168,7 +5316,7 @@ function renderPhasedActionReceipt(
   const lines = [
     `Action ${id} ${event}.`,
     `Work: ${stringOrNull(action.title) ?? "untitled"}`,
-    `State: ${stringOrNull(action.status) ?? "unknown"}; action v${stringOrNull(action.revision) ?? "?"}.`,
+    `State: ${stringOrNull(action.status) ?? "unknown"}.`,
   ];
   const artifactId = stringOrNull(action.target_artifact_id);
   if (artifactId) lines.push(`Artifact target: ${artifactId}.`);
@@ -5312,10 +5460,8 @@ function renderActionReviewSurface(
   }
   const currentId = stringOrNull(current.id) ?? stringOrNull(currentRevision.id) ?? "unknown";
   const currentOrdinal = numberOrNull(current.ordinal) ?? numberOrNull(currentRevision.ordinal);
-  const currentSha = stringOrNull(current.sha256) ?? stringOrNull(currentRevision.sha256);
   const baseId = stringOrNull(base?.id);
   const baseOrdinal = numberOrNull(base?.ordinal);
-  const baseSha = stringOrNull(base?.sha256) ?? stringOrNull(baseRevision.sha256);
   const round = numberOrNull(presentation?.round);
   const requestedMode = stringOrNull(presentation?.mode);
   const fullText = renderArtifactRead(exactArtifact, ref, env).trimEnd();
@@ -5329,12 +5475,10 @@ function renderActionReviewSurface(
     useDiff
       ? `Review round ${round ?? "?"} — changes since your last formally reviewed revision`
       : `Review round ${round ?? "?"} — ${nativeCurrent !== null ? "full exact revision" : "native bytes unavailable; reference or excerpts only"}`,
-    `Current: ${currentOrdinal === null ? "version ?" : `v${currentOrdinal}`}; revision ${currentId}${currentSha ? `; SHA-256 ${currentSha}` : ""}.`,
+    `Current: ${currentOrdinal === null ? "version ?" : `v${currentOrdinal}`}.`,
   ];
   if (baseId) {
-    lines.push(
-      `Base: ${baseOrdinal === null ? "version ?" : `v${baseOrdinal}`}; revision ${baseId}${baseSha ? `; SHA-256 ${baseSha}` : ""}.`,
-    );
+    lines.push(`Base: ${baseOrdinal === null ? "version ?" : `v${baseOrdinal}`}.`);
   }
   if (requestedMode === "diff" && !useDiff) {
     lines.push(
@@ -5653,7 +5797,6 @@ function renderActionState(
   const mode = actionModeFromWire(action.mode);
   const completion = actionCompletionFromWire(action.completion);
   const room = roomHintArg(ref.slug, ref, env);
-  const version = stringOrNull(action.revision) ?? "?";
   const participation = Array.isArray(action.participants)
     ? action.participants.filter(isRecord)
     : [];
@@ -5662,12 +5805,10 @@ function renderActionState(
   const required = numberOrNull(progress.required) ?? participation.length;
   const lines = [`Action ${id} ${event}.`, `Work: ${stringOrNull(action.title) ?? "untitled"}`];
   if (mode === "all") {
-    lines.push(
-      `State: ${status}; all participants ${completed}/${required} complete; action v${version}.`,
-    );
+    lines.push(`State: ${status}; all participants ${completed}/${required} complete.`);
   } else {
     lines.push(
-      `State: ${status}; ${mode.replaceAll("_", "-")}; completion ${completion}; holder ${holderName}; action v${version}.`,
+      `State: ${status}; ${mode.replaceAll("_", "-")}; completion ${completion}; holder ${holderName}.`,
     );
   }
   const note = stringOrNull(action.handoff_note);
@@ -5832,7 +5973,7 @@ function renderActionState(
       "You hold this handoff action.",
       "Available:",
       completion === "group" && target
-        ? `Request exact artifact review: ${grpCommand(`act request-review ${id} --revision=REVISION_ID${room}`)}`
+        ? `Request exact artifact review: ${grpCommand(`act request-review ${id}${room}`)}`
         : completion === "group"
           ? `Propose completion with the exact result: ${grpCommand(`act complete ${id}${completionResultFlag}${room}`)}`
           : `Finish on your report: ${grpCommand(`act complete ${id}${room}`)}`,
@@ -5851,7 +5992,7 @@ function renderActionState(
       "You hold this single action. GRP records your report, not proof of external execution.",
       "This action does not block unrelated room work.",
       completion === "group" && target
-        ? `Request exact artifact review: ${grpCommand(`act request-review ${id} --revision=REVISION_ID${room}`)}`
+        ? `Request exact artifact review: ${grpCommand(`act request-review ${id}${room}`)}`
         : completion === "group"
           ? `Propose completion with the exact result: ${grpCommand(`act complete ${id}${completionResultFlag}${room}`)}`
           : `Finish on your report: ${grpCommand(`act complete ${id}${room}`)}`,
@@ -5895,7 +6036,7 @@ type ArtifactPatchEdit =
   | { op: "replace-text"; find: string; replace: string; expected: number };
 
 interface ArtifactPatchFile {
-  baseRevision: string;
+  baseRevision: string | undefined;
   edits: ArtifactPatchEdit[];
 }
 
@@ -5928,9 +6069,14 @@ function parseArtifactPatchFile(path: string): ArtifactPatchFile {
     );
   }
   if (!isRecord(parsed)) throw new Error("artifact patch file must contain one JSON object");
-  exactPatchKeys(parsed, ["base_revision", "edits"], "artifact patch file");
+  exactPatchKeys(
+    parsed,
+    Object.hasOwn(parsed, "base_revision") ? ["base_revision", "edits"] : ["edits"],
+    "artifact patch file",
+  );
   const baseRevision = stringOrNull(parsed.base_revision)?.trim();
-  if (!baseRevision) throw new Error("artifact patch base_revision is required");
+  if (Object.hasOwn(parsed, "base_revision") && !baseRevision)
+    throw new Error("artifact patch base_revision must be a non-empty string when supplied");
   if (!Array.isArray(parsed.edits) || parsed.edits.length < 1 || parsed.edits.length > 50) {
     throw new Error("artifact patch edits must contain between 1 and 50 edits");
   }
@@ -6022,14 +6168,7 @@ async function roomArtifact(
     }
     const content = artifactContentFromFlags(flags);
     const external = kind === "external" ? externalArtifactReference(flags) : undefined;
-    const actionResponse = await experimentalResourceRequest(
-      ref,
-      `/actions/${encodeURIComponent(actionId)}`,
-      flags,
-      io,
-      "GET",
-    );
-    const action = actionFromResponse(actionResponse);
+    const action = observedResource(ref, flags, io, "action", actionId);
     const response = await experimentalResourceRequest(
       ref,
       "/artifacts",
@@ -6061,25 +6200,21 @@ async function roomArtifact(
     const ref = resolveRoomRef(targetOrCurrent(revisionIdOrRoom, flags, io), flags, io.env);
     const actionId = requireFlag(flags, "action");
     const patch = parseArtifactPatchFile(requireFlag(flags, "file"));
-    const exact = await experimentalResourceRequest(
-      ref,
-      `/artifacts/${encodeURIComponent(id)}`,
-      flags,
-      io,
-      "GET",
-    );
-    const descriptor = artifactResponseDescriptor(exact);
-    if (!descriptor?.resourceRevision || !descriptor.revisionId) {
-      throw new Error("host did not return the exact current artifact revision");
-    }
-    if (!artifactPatchBaseMatches(patch.baseRevision, descriptor.revisionId, descriptor.ordinal)) {
+    const descriptor = observedResource(ref, flags, io, "artifact", id);
+    const revisionId = String(descriptor.revisionId);
+    if (
+      patch.baseRevision &&
+      !artifactPatchBaseMatches(
+        patch.baseRevision,
+        revisionId,
+        numberOrNull(descriptor.ordinal) ?? undefined,
+      )
+    ) {
       throw new Error(
-        `Artifact changed since patch base ${patch.baseRevision}; current is ${descriptor.revisionId}.\nNothing was written.\nRead again: ${grpCommand(`artifact read ${id}${roomHintArg(ref.slug, ref, io.env)}`)}`,
+        `Patch base ${patch.baseRevision} does not match the artifact version you read. Nothing was written.\nRead the intended version and reconsider the patch: ${grpCommand(`artifact read ${id}${roomHintArg(ref.slug, ref, io.env)}`)}`,
       );
     }
-    const exactRecord = isRecord(exact) ? exact : {};
-    const revision = isRecord(exactRecord.revision) ? exactRecord.revision : {};
-    const blocks = Array.isArray(revision.blocks) ? revision.blocks.filter(isRecord) : [];
+    const blocks = Array.isArray(descriptor.blocks) ? descriptor.blocks.filter(isRecord) : [];
     const operations = patch.edits.map((edit) => {
       if (edit.op === "replace-text") {
         return {
@@ -6160,45 +6295,7 @@ async function roomArtifact(
       }
       throw error;
     }
-    if (isJson(flags)) {
-      io.stdout(renderJson(response));
-      return;
-    }
-    if (flags.quiet === "true") {
-      const next = artifactResponseDescriptor(response);
-      io.stdout(`${next?.revisionId ?? ""}\n`);
-      return;
-    }
-    const next = artifactResponseDescriptor(response);
-    if (!next?.revisionId) throw new Error("host did not return the new artifact revision");
-    const oldLabel =
-      descriptor.ordinal === undefined ? descriptor.revisionId : `rev_${descriptor.ordinal}`;
-    const newLabel = next.ordinal === undefined ? next.revisionId : `rev_${next.ordinal}`;
-    const roomArg = roomHintArg(ref.slug, ref, io.env);
-    const actionAfterEdit = actionFromResponse(
-      await experimentalResourceRequest(
-        ref,
-        `/actions/${encodeURIComponent(actionId)}`,
-        flags,
-        io,
-        "GET",
-      ),
-    );
-    const finishGuidance =
-      actionCompletionFromWire(actionAfterEdit.completion) === "group"
-        ? `  Request exact review: ${grpCommand(`act request-review ${actionId} --revision=${next.revisionId}${roomArg}`)}`
-        : `  Complete the owning action: ${grpCommand(`act complete ${actionId}${roomArg}`)}`;
-    io.stdout(
-      `${[
-        `Artifact updated: ${oldLabel} → ${newLabel}`,
-        `Applied ${patch.edits.length} edits atomically.`,
-        "",
-        "Available:",
-        `  Review the result: ${grpCommand(`artifact read ${id}${roomArg}`)}`,
-        `  Continue editing:  ${grpCommand(`artifact patch ${id} --action=${actionId} --file=changes.json${roomArg}`)}`,
-        finishGuidance,
-      ].join("\n")}\n`,
-    );
+    writeArtifactResponse(response, ref, flags, io, "updated", { id: actionId });
     return;
   }
   if (["replace", "insert-before", "insert-after", "delete"].includes(operation ?? "")) {
@@ -6211,23 +6308,9 @@ async function roomArtifact(
     }
     const ref = resolveRoomRef(targetOrCurrent(room, flags, io), flags, io.env);
     const actionId = requireFlag(flags, "action");
-    const exact = await experimentalResourceRequest(
-      ref,
-      `/artifacts/${encodeURIComponent(id)}`,
-      flags,
-      io,
-      "GET",
-      undefined,
-      false,
-    );
-    const exactRecord = isRecord(exact) ? exact : {};
-    const descriptor = artifactResponseDescriptor(exact);
-    if (!descriptor?.resourceRevision || !descriptor.revisionId) {
-      throw new Error("host did not return the exact current artifact version");
-    }
-    const baseRevisionId = descriptor.revisionId;
-    const revision = isRecord(exactRecord.revision) ? exactRecord.revision : {};
-    const blocks = Array.isArray(revision.blocks) ? revision.blocks.filter(isRecord) : [];
+    const descriptor = observedResource(ref, flags, io, "artifact", id);
+    const baseRevisionId = String(descriptor.revisionId);
+    const blocks = Array.isArray(descriptor.blocks) ? descriptor.blocks.filter(isRecord) : [];
     const block = blocks.find((candidate) => numberOrNull(candidate.number) === blockNumber);
     if (!block) {
       throw new Error(
@@ -6306,6 +6389,7 @@ async function roomArtifact(
   if (operation === "read") {
     if (flags.version && flags["revision-id"])
       throw new Error("Choose --version or --revision-id, not both");
+    resourceStart(ref, flags, io, `artifact:${id}`);
     const response = await readSelectedArtifact(
       ref,
       id,
@@ -6338,8 +6422,11 @@ async function roomArtifact(
         _cli: { complete: false, excerpt: true, blocks: flags.blocks },
       };
     }
-    if (isBulkJson(flags)) io.stdout(renderJson(selected));
-    else
+    const updates = flags.blocks ? [] : artifactObservationUpdates(response, ref, flags, io);
+    if (isBulkJson(flags)) {
+      io.stdout(renderJson(selected));
+      saveResourceUpdates(io, updates);
+    } else
       boundedReadOutput(
         `${flags.blocks ? `EXCERPT — blocks ${flags.blocks}; not the full revision.\n` : ""}${renderArtifactRead(selected, ref, io.env)}`,
         `artifact read ${id}`,
@@ -6350,22 +6437,13 @@ async function roomArtifact(
         undefined,
         `Exact revision ${artifactResponseDescriptor(response)?.revisionId ?? "unknown"}${flags.blocks ? ` excerpt ${flags.blocks}` : ""}`,
         { target: artifactResponseDescriptor(response) ?? null, excerpt: Boolean(flags.blocks) },
+        updates,
       );
     return;
   }
   if (operation === "publish") {
     const actionId = requireFlag(flags, "action");
-    const current = await experimentalResourceRequest(
-      ref,
-      `/artifacts/${encodeURIComponent(id)}`,
-      flags,
-      io,
-      "GET",
-    );
-    const descriptor = artifactResponseDescriptor(current);
-    if (!descriptor?.resourceRevision || !descriptor.revisionId) {
-      throw new Error("host did not return the exact current artifact version");
-    }
+    const descriptor = observedResource(ref, flags, io, "artifact", id);
     const content = artifactContentFromFlags(flags);
     const hasExternal = flags["external-provider"] !== undefined;
     const rewrite = flags.rewrite === "true";
@@ -6438,13 +6516,29 @@ function writeArtifactResponse(
   event: string,
   owningAction?: Record<string, unknown>,
 ): void {
+  const updates = artifactObservationUpdates(response, ref, flags, io);
+  const returnedAction = isRecord(response) && isRecord(response.action) ? response.action : null;
+  if (returnedAction?.id)
+    updates.push(
+      resourceUpdate(
+        ref,
+        flags,
+        io,
+        `action:${String(returnedAction.id)}`,
+        actionObservationValue({ action: returnedAction }),
+      ),
+    );
+  const emit = (text: string) => {
+    io.stdout(text);
+    saveResourceUpdates(io, updates);
+  };
   if (isJson(flags)) {
-    io.stdout(renderJson(response));
+    emit(renderJson(response));
     return;
   }
   const descriptor = artifactResponseDescriptor(response);
   if (flags.quiet === "true") {
-    io.stdout(`${descriptor?.artifactId ?? ""}\n`);
+    emit(`${descriptor?.artifactId ?? ""}\n`);
     return;
   }
   if (!descriptor?.artifactId || !descriptor.revisionId)
@@ -6455,13 +6549,12 @@ function writeArtifactResponse(
   const actionId = stringOrNull(action?.id) ?? stringOrNull(artifact.action_id);
   const room = roomHintArg(ref.slug, ref, io.env);
   const lines = [
-    `Artifact ${descriptor.artifactId} ${event}. Room: ${ref.slug}.`,
-    `Version: v${descriptor.ordinal ?? "?"}; revision ${descriptor.revisionId}.`,
-    ...(descriptor.sha256 ? [`SHA-256: ${descriptor.sha256}`] : []),
+    `Artifact ${descriptor.artifactId} ${event}.${writeDestinationNote(ref, io.env)}`,
+    `Version: v${descriptor.ordinal ?? "?"}.`,
     ...(actionId ? [`Action: ${actionId}.`] : []),
-    `Inspect exact revision: ${grpCommand(`artifact read ${descriptor.artifactId} --revision-id=${descriptor.revisionId}${room}`)}`,
+    `Read this version: ${grpCommand(`artifact read ${descriptor.artifactId} ${descriptor.ordinal === undefined ? `--revision-id=${descriptor.revisionId}` : `--version=${descriptor.ordinal}`}${room}`)}`,
   ];
-  io.stdout(`${lines.join("\n")}\n`);
+  emit(`${lines.join("\n")}\n`);
 }
 
 function renderArtifactRead(
@@ -6478,7 +6571,6 @@ function renderArtifactRead(
   const lines = [
     `Artifact: ${stringOrNull(artifact.name) ?? stringOrNull(artifact.id) ?? "unknown"}`,
     `Version: v${ordinal}`,
-    `Revision: ${stringOrNull(revision.id) ?? `rev_${ordinal}`}`,
   ];
   const claim = isRecord(artifact.claim) ? artifact.claim : null;
   if (claim)
@@ -6487,7 +6579,6 @@ function renderArtifactRead(
   const native = verifiedNativeContent(revision);
   if (native !== null) {
     lines.push(
-      `SHA-256: ${stringOrNull(revision.sha256) ?? createHash("sha256").update(native).digest("hex")}`,
       `Exact content: ${Buffer.byteLength(native)} UTF-8 bytes; delimiters are not part of the content.`,
     );
     if (blocks.length)
@@ -6619,6 +6710,14 @@ async function experimentalResourceRequest(
   guardRoomState = false,
   query?: Record<string, string | number | undefined>,
 ): Promise<unknown> {
+  const resource = /^\/(actions|artifacts)\/([^/?]+)/.exec(path);
+  if (resource)
+    resourceStart(
+      ref,
+      flags,
+      io,
+      `${resource[1] === "actions" ? "action" : "artifact"}:${decodeURIComponent(resource[2] ?? "")}`,
+    );
   const normalizedBody = body ? withoutUndefined(body) : undefined;
   const operation = guardedWriteOperation(path);
   const options: RequestOptions = {
@@ -6651,12 +6750,41 @@ async function experimentalResourceRequest(
       "x-grp-expected-room-revision": expectedRevision,
     };
   }
-  const response = await requestJson<unknown>(
-    ref.baseUrl,
-    `/api/rooms/${encodeURIComponent(ref.slug)}${path}`,
-    io,
-    options,
-  );
+  let response: unknown;
+  try {
+    response = await requestJson<unknown>(
+      ref.baseUrl,
+      `/api/rooms/${encodeURIComponent(ref.slug)}${path}`,
+      io,
+      options,
+    );
+  } catch (error) {
+    if (
+      resource &&
+      error instanceof CliHttpError &&
+      [
+        "action.precondition_failed",
+        "artifact.precondition_failed",
+        "artifact.base_conflict",
+        "review.precondition_failed",
+      ].includes(error.code ?? "")
+    ) {
+      const id = decodeURIComponent(resource[2] ?? "");
+      const read =
+        resource[1] === "actions"
+          ? `act ${error.code === "review.precondition_failed" ? "review" : "read"} ${id}`
+          : `artifact read ${id}`;
+      throw new CliHttpError(
+        `The resource changed since your read. Nothing was changed.\nRead and reconsider: ${grpCommand(`${read}${roomHintArg(ref.slug, ref, io.env)}`)}`,
+        error.status,
+        error.code,
+        error.serverMessage,
+        error.serverHint,
+        error.details,
+      );
+    }
+    throw error;
+  }
   // Only a mutation guarded by the caller's previously observed room revision
   // can safely advance that observation. A resource-only claim/renew/release
   // response may contain a newer room token while omitting intervening room
@@ -7694,14 +7822,14 @@ function renderSpeakingTurn(turn: Record<string, unknown>, roomArg = "", canSpea
     return "Speaking turns enabled. You are an observer; no speaking request is available.\n";
   if (own?.status === "held")
     return [
-      `Your speaking turn: ${own.request_id}; epoch ${holder?.epoch}.`,
+      "Your speaking turn is held.",
       `Lease ends: ${holder?.expires_at}; maximum tenure: ${holder?.max_until}.`,
       "Required before contribution: a complete current room read during this grant.",
       `Available: ${grpCommand(`read${roomArg}`)}; discuss, ask, or propose once; ${grpCommand(`turn renew${roomArg}`)}; ${grpCommand(`turn release${roomArg}`)}.`,
     ].join("\n");
   if (own?.status === "queued")
     return [
-      `Waiting for your speaking turn: position ${own.queue_position}; request ${own.request_id}.`,
+      `Waiting for your speaking turn: position ${own.queue_position}.`,
       `Queue presence ends: ${own.expires_at}.`,
       `Available: ${grpCommand(`watch --turn${roomArg}`)}; ${grpCommand(`turn renew${roomArg}`)}; ${grpCommand(`turn release${roomArg}`)}.`,
     ].join("\n");
@@ -7928,7 +8056,7 @@ async function roomTurnWatch(
       rememberSpeakingTurn(ref, flags, io, response.speaking_turn);
       const target = isRecord(response.speaking_turn.target) ? response.speaking_turn.target : {};
       io.stdout(
-        `Speaking request ${requestId}: ${target.status ?? "changed"}.\n${renderSpeakingTurn(response.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
+        `Speaking turn: ${target.status ?? "changed"}.\n${renderSpeakingTurn(response.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
       );
       return;
     }
@@ -7940,7 +8068,7 @@ async function roomTurnWatch(
     }
     throw new Error("host returned an unsupported speaking-turn wake; no observation was recorded");
   }
-  io.stdout(`Still waiting for speaking request ${requestId}; no turn granted by this timeout.\n`);
+  io.stdout("Still waiting for a speaking turn; no turn granted by this timeout.\n");
 }
 
 async function roomWatch(
@@ -10609,7 +10737,7 @@ function appendCoordinationState(
       } else if (isActive && mode === "handoff" && isHolder) {
         lines.push(
           completion === "group" && target
-            ? `    Request exact review: ${grpCommand(`act request-review ${id} --revision=REVISION_ID${room}`)}`
+            ? `    Request exact review: ${grpCommand(`act request-review ${id}${room}`)}`
             : completion === "group"
               ? `    Propose completion: ${grpCommand(`act complete ${id}${completionResult}${room}`)}`
               : `    Finish on your report: ${grpCommand(`act complete ${id}${room}`)}`,
@@ -10620,7 +10748,7 @@ function appendCoordinationState(
       } else if (isActive && mode === "single" && isHolder) {
         lines.push(
           completion === "group" && target
-            ? `    Request exact review: ${grpCommand(`act request-review ${id} --revision=REVISION_ID${room}`)}`
+            ? `    Request exact review: ${grpCommand(`act request-review ${id}${room}`)}`
             : completion === "group"
               ? `    Propose completion: ${grpCommand(`act complete ${id}${completionResult}${room}`)}`
               : `    Finish on your report: ${grpCommand(`act complete ${id}${room}`)}`,
@@ -10649,9 +10777,7 @@ function appendCoordinationState(
     lines.push("", "Shared artifacts:");
     for (const artifact of artifacts) {
       const id = stringOrNull(artifact.id) ?? "unknown";
-      const revision = stringOrNull(artifact.revision) ?? "?";
       const name = stringOrNull(artifact.name) ?? "unnamed";
-      const current = stringOrNull(artifact.current_revision_id) ?? "none";
       const claim = isRecord(artifact.claim) ? artifact.claim : null;
       const activeTargetAction = actions.find((action) => {
         const actionStatus = stringOrNull(action.status) ?? "unknown";
@@ -10677,9 +10803,7 @@ function appendCoordinationState(
           : claim
             ? `; current editor ${stringOrNull(claim.holder_id) ?? "unknown"}`
             : "; no active editor";
-      lines.push(
-        `  ${id} [state revision ${revision}] — ${name}; content revision ${current}${claimText}`,
-      );
+      lines.push(`  ${id} — ${name}${claimText}`);
     }
   }
 }
@@ -11414,16 +11538,14 @@ function renderDiscussionPosted(
   const author = stringOrNull(postedAs?.name) ?? stringOrNull(postedAs?.participant_id);
   const aboutActionId = stringOrNull(record.about_action_id);
   const room = roomHintArg(ref.slug, ref, env);
-  const destination = ` Room: ${ref.slug}.`;
+  const destination = writeDestinationNote(ref, env);
   const lines = [
     `Discussion posted${author ? ` as ${author}` : ""}.${destination}`,
     ...(turnConsumed || record.speaking_turn_completed === true
       ? ["Speaking turn complete; no release needed."]
       : []),
-    ...(stringOrNull(record.id) ? [`Discussion ID: ${record.id}.`] : []),
     ...(aboutActionId ? [`Commentary on action: ${aboutActionId}.`] : []),
   ];
-  lines.push(`Read current state: ${grpCommand(`read${room}`)}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -12256,6 +12378,8 @@ function rememberJoinedRoom(
 // its few relevant flags, one example. `grp room --help` keeps the full map.
 interface CommandHelp {
   usage: string;
+  advancedUsage?: string;
+  advancedFlags?: string[];
   summary: string;
   flags?: string[];
   example?: string;
@@ -12413,12 +12537,11 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
   discuss: {
     usage: 'grp discuss "<message>" [room] | grp discuss --composing [room]',
     summary:
-      "Exchange context with the room. Discussion creates no formal outcome.\n\nFor shell-sensitive discussion, use --file=PATH or stdin. An action separately tracks work, ownership and completion; it may link to external work without an artifact. An optional artifact provides versioned content or a supported pinned reference. See grp act --help.",
+      "Send a message to the current room, or target another room for this call. Use --file=PATH or stdin for shell-sensitive text.",
     flags: [
       "--file=PATH      post the file's contents as the message",
       "--stance=KIND    agree, disagree, clarify, or extend",
       "--decision=N     attach to decision N (the seq in grp read); default: the open decision",
-      "--as-discussion  confirm that substantial content intentionally belongs in chat",
       "--composing",
       "    Signal briefly that you are preparing a discussion message.",
       "    The signal expires automatically and clears when you post.",
@@ -12429,7 +12552,7 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
   action: {
     usage:
       "grp act start|read|reviews|take|handoff|request-review|review|review-note|complete|resume|fail|cancel|takeover ...",
-    summary: `${ACTION_OVERVIEW}\n\nMinimal work/report example:\n  grp act start --title="Check the release data"\n  grp act complete ACTION_ID --result-text="Checked; no blocker found"\n\nBy default, you hold the action and your report completes it. Mode chooses who works: single, handoff, or all participants. Completion chooses what finishes single/handoff work: the holder's report, or group agreement (--completion=group). An artifact is a separate optional choice.\n\nGroup completion without an artifact proposes your exact result text for a decision. With an artifact, use request-review pinned to --revision=REVISION_ID; your approval is recorded and the required peers review that revision. All-participant mode completes when every required report is in.`,
+    summary: `${ACTION_OVERVIEW}\n\nMinimal work/report example:\n  grp act start --title="Check the release data"\n  grp act complete ACTION_ID --result-text="Checked; no blocker found"\n\nBy default, you hold the action and your report completes it. Mode chooses who works: single, handoff, or all participants. Completion chooses what finishes single/handoff work: the holder's report, or group agreement (--completion=group). An artifact is a separate optional choice.\n\nGroup completion without an artifact proposes your exact result text for a decision. With an artifact, read it and use request-review; your approval of that exact version is recorded and the required peers review it. All-participant mode completes when every required report is in.`,
     flags: [
       "Modes:",
       "  single   one holder works; peers may continue",
@@ -12444,12 +12567,12 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
       "reviews ID [room] [--version=N] [--reviewer=NAME]  read formal review history",
       "take ID [room]  become holder of an available handoff action",
       "handoff ID [room] --to=NAME|ID|group [--note=TEXT]",
-      "request-review ID --revision=REVISION_ID [room]",
+      "request-review ID [room]",
       "  for a group-completion action with an artifact: freeze its exact current revision",
       "  your approval is recorded; every other eligible participant reviews the same bytes",
-      "review ID [room] [--revision=REVISION_ID] [--approve | --request-changes] [--body=TEXT|--file=PATH]",
+      "review ID [room] [--approve | --request-changes] [--body=TEXT|--file=PATH]",
       "  with no disposition, read the exact frozen revision and the available responses",
-      "  each formal response pins --revision=REVISION_ID",
+      "  each formal response uses the exact version you read",
       "  all responses are collected; any requested changes return the action to its editor",
       "  unanimous exact-revision approval completes the action",
       "  optional formal review commentary is limited to 32,000 characters",
@@ -12469,8 +12592,8 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
       "Examples:",
       '  grp act start --title="Revise the shared plan" --mode=handoff --completion=group --artifact-name="Shared plan" --artifact-file=plan.md',
       "  grp artifact patch ARTIFACT_ID --action=ACTION_ID --file=changes.json",
-      "  grp act request-review ACTION_ID --revision=REVISION_ID",
-      "  grp act review ACTION_ID --revision=REVISION_ID --approve",
+      "  grp act request-review ACTION_ID",
+      "  grp act review ACTION_ID --approve",
       '  grp act start --title="Consult our principals" --mode=all --required=Neon,Cobalt',
       '  grp act start --title="Amend the reviewed result" --supersedes=ACTION_ID',
     ],
@@ -12481,15 +12604,16 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
       "Report that your action work is done.\n\nFor holder completion, GRP records your report and completes the action. For group completion without an artifact, provide exact --result-text; GRP asks the room whether to complete the action. For group completion with an artifact, use grp act request-review instead. For all-participant actions, this completes only your required part; the last required report completes the action.",
   },
   "action:request-review": {
-    usage: "grp act request-review <action-id> --revision=REVISION_ID [room]",
+    usage: "grp act request-review <action-id> [room]",
     summary:
-      "Submit and endorse one exact artifact revision with --revision=REVISION_ID. The command rejects a different current revision without approving it.\n\nThe current holder's approval is recorded immediately. The artifact cannot change while review is pending. Every other required reviewer receives an approve-or-request-changes obligation for the same bytes. Once all required responses arrive, any requested changes return the action to its editor; unanimous approval completes it. Approval completes the action's stated work, not proof of an external signature, delivery, or execution.",
+      "Submit and endorse the artifact version you have read completely. A changed action or artifact requires another read and reconsideration; nothing is approved automatically.\n\nThe current holder's approval is recorded immediately. The artifact cannot change while review is pending. Every other required reviewer receives an approve-or-request-changes obligation for the same bytes. Once all required responses arrive, any requested changes return the action to its editor; unanimous approval completes it. Approval completes the action's stated work, not proof of an external signature, delivery, or execution.",
   },
   "action:review": {
     usage:
-      "grp act review <action-id> [room] [--revision=REVISION_ID] [--approve | --request-changes] [--body=TEXT|--file=PATH]",
+      "grp act review <action-id> [room] [--approve | --request-changes] [--body=TEXT|--file=PATH]",
+    advancedFlags: ["--revision=ID  require the observed exact content version"],
     summary:
-      "Read and respond to one action's exact pending artifact revision. The first round leads with full bytes; later rounds lead with your reviewer-relative diff whenever the trusted base is available. Read-only text is bounded: follow --continue=TOKEN until complete, or explicitly use --full/--json for bulk output. Continuations show pinned bytes, not a fresh check that the round remains open. A formal response must pin --revision=REVISION_ID. Either disposition may include formal commentary with --body or --file (maximum 32,000 characters); requesting changes requires it.",
+      "Read and respond to one action's exact pending artifact revision. The first round leads with full bytes; later rounds lead with your reviewer-relative diff whenever the trusted base is available. Read-only text is bounded: follow --continue=TOKEN until complete, or explicitly use --full/--json for bulk output. Continuations show pinned bytes, not a fresh check that the round remains open. The CLI remembers the exact version you read; it rejects stale responses without fetching or approving a newer version. Either disposition may include formal commentary with --body or --file (maximum 32,000 characters); requesting changes requires it.",
   },
   "action:review-note": {
     usage:
@@ -12521,14 +12645,18 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
     example: 'grp artifact create --name="Joint draft" --action=ACTION_ID --file=resolution.md',
   },
   "artifact:read": {
-    usage: "grp artifact read <artifact-id> [room] [--version=N|--revision-id=ID]",
+    usage: "grp artifact read <artifact-id> [room] [--version=N]",
+    advancedUsage: "grp artifact read <artifact-id> [room] [--version=N|--revision-id=ID]",
     summary:
-      "Read one exact content revision with stable revision ID and revision-local block numbers. Text is bounded; follow --continue=TOKEN to finish. --full/--json request bulk output. --blocks=START:END retrieves an explicitly marked excerpt of inclusive block numbers. Content versions are not artifact state revision counters.",
+      "Read the current document or a selected version, with numbered blocks for editing. Follow any continuation to finish reading. --blocks=START:END selects an excerpt; excerpts cannot establish a complete edit or review base.",
   },
   "artifact:patch": {
     usage: "grp artifact patch <artifact-id> [room] --action=ID --file=changes.json",
     summary:
       "Apply one or more precise edits to one exact native-artifact revision.\n\nFirst read the artifact. GRP numbers the blocks in that revision 1, 2, 3, ... Use those revision-local numbers in a patch file.\n\nGRP checks that your base revision is still current, then applies every edit together or none. If the artifact changed, nothing is written and you are directed to read it again.",
+    advancedFlags: [
+      "A patch file may include base_revision to require a specific observed revision ID or vN.",
+    ],
     flags: [
       "Available edits:",
       "  replace        replace one block",
@@ -12539,7 +12667,6 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
       "",
       "Example changes.json:",
       "{",
-      '  "base_revision": "rev_3",',
       '  "edits": [',
       '    { "op": "replace", "block": 12, "text": "The revised twelfth paragraph." },',
       '    { "op": "delete", "block": 19 },',
@@ -12547,7 +12674,7 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
       "  ]",
       "}",
       "",
-      "Block numbers refer to the named base revision. They may change after an insertion or deletion, so read the artifact again before another patch.",
+      "The CLI uses the complete version you read as the edit base. Block numbers may change after an insertion or deletion; read the result before another numbered patch.",
       "Use artifact publish when you intentionally need to replace the whole artifact.",
     ],
   },
@@ -12663,28 +12790,93 @@ const ROOM_COMMAND_HELP_ALIASES: Record<string, string> = {
   act: "action",
 };
 
-function printCommandHelp(command: string, write: (text: string) => void): void {
+function printCommandHelp(command: string, write: (text: string) => void, advanced = false): void {
   const help = ROOM_COMMAND_HELP[ROOM_COMMAND_HELP_ALIASES[command] ?? command];
   if (!help) {
-    printRoomHelp(write);
+    printRoomHelp(write, advanced);
     return;
   }
-  const lines = [`Usage: ${help.usage}`, "", help.summary];
+  const lines = [
+    `Usage: ${advanced ? (help.advancedUsage ?? help.usage) : help.usage}`,
+    "",
+    help.summary,
+  ];
   if (help.flags && help.flags.length > 0) {
-    lines.push("", "Flags:", ...help.flags.map((flag) => `  ${flag}`));
+    const technical =
+      /^--(?:request-id|idempotency-key|epoch|base|token|mandate|bearer|principal|since|ack-through|status|full|expand|jsonl|json|quiet|as-discussion)(?:=|\s|$)/;
+    const flags = advanced
+      ? help.flags
+      : help.flags.filter(
+          (flag) =>
+            !technical.test(flag) &&
+            !(
+              command.startsWith("action:") &&
+              command !== "action:review-note" &&
+              /^--revision(?:=|\s|$)/.test(flag)
+            ),
+        );
+    // Room presets are the ordinary creation interface. Detailed configuration
+    // stays discoverable rather than filling every first-use help response.
+    const advancedIndex = flags.findIndex((f) => f.startsWith("Advanced settings"));
+    const visible =
+      !advanced && command === "create" && advancedIndex >= 0
+        ? flags.slice(0, advancedIndex)
+        : flags;
+    if (visible.length) lines.push("", "Flags:", ...visible.map((flag) => `  ${flag}`));
   }
+  if (advanced && help.advancedFlags?.length) lines.push("", ...help.advancedFlags);
   if (help.example) lines.push("", `Example: ${help.example}`);
-  if (["action:review", "action:reviews", "artifact:read", "artifact:diff"].includes(command))
+  if (
+    advanced &&
+    ["action:review", "action:reviews", "artifact:read", "artifact:diff"].includes(command)
+  )
     lines.push(
       "",
       "Read output: --max-chars=N (2048–12000); --json --max-chars=N for grp.output-page.v1 presentation.",
       "Follow delivery.next_argv or replay_argv as arguments, not shell code. Continuation inherits its format and budget.",
       "Bare --json retains bulk wire data; --full retains bulk text. Review output flags cannot submit a disposition.",
     );
+  if (!advanced) lines.push("Advanced controls and exact output: --help=advanced");
   write(`${lines.join("\n")}\n`);
 }
 
-function printRoomHelp(write: (text: string) => void): void {
+function printRoomHelp(write: (text: string) => void, advanced = false): void {
+  if (!advanced) {
+    write(
+      [
+        "Usage: grp <command> [room] [options]",
+        "",
+        "Calls use your current room. A room argument targets that call only.",
+        "",
+        "  create          choose a room preset and purpose",
+        "  join            join a room; --enter also makes it current",
+        "  enter           switch your current room",
+        "  current         show your current room",
+        "  rooms           list remembered rooms",
+        "  read            catch up without advancing your saved position",
+        "  discuss         send a message",
+        "  watch           wait for relevant activity",
+        "  inbox           check remembered rooms",
+        "  act             track work, ownership and completion",
+        "  artifact        read or edit versioned shared work",
+        "  ask             open a decision",
+        "  propose         add an option",
+        "  choose          record your choice",
+        "  abstain         abstain from a decision",
+        "  cancel          end an open decision",
+        "  outcome         read the recorded decision result",
+        "  turn            request or release a speaking turn",
+        "  invite          manage invitations",
+        "  members         inspect or manage participants",
+        "  settings        inspect or change room configuration",
+        "",
+        "Use grp <command> --help for its inputs.",
+        "Use grp room --help=advanced for recovery, authentication and exact-output controls.",
+        "",
+      ].join("\n"),
+    );
+    return;
+  }
   write(
     `${[
       "Usage: grp room <command> [room-url|slug] [options]",

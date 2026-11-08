@@ -108,6 +108,7 @@ describe("default read recovery", () => {
     const path = join(`${f.path}.deliveries-v2`, `${replay.split(":")[0]}.json`);
     const cache = JSON.parse(readFileSync(path, "utf8"));
     cache.bookendedControls = undefined;
+    cache.compact = undefined;
     writeFileSync(path, JSON.stringify(cache));
     expect(await f.run(["read", `--continue=${replay}`])).toBe(0);
     const legacy = f.output.at(-1) ?? "";
@@ -124,7 +125,8 @@ describe("default read recovery", () => {
     const first = f.output.at(-1) ?? "";
     expect(first.split("\n")[1]).toContain("Continue this exact delivery:");
     expect(first.match(/Continue this exact delivery:/g)).toHaveLength(2);
-    expect(first).toContain("Room observation not established by this partial delivery.");
+    expect(first).toContain("INCOMPLETE");
+    expect(first).not.toContain("observation_scopes");
     expect(first.length).toBeLessThanOrEqual(12000);
     expect(f.state().observations.conversation).toBe("old");
     const replay = /Replay this page: .*--continue=(\S+)/.exec(first)?.[1];

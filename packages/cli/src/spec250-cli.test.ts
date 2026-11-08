@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { observedFixture } from "../test-support/observation-fixture.js";
+import { runAfterResourceRead } from "../test-support/read-before-resource-write.js";
 import { runRoomCli } from "./room-cli.js";
 
 function fixture(extra: Record<string, unknown> = {}) {
@@ -198,7 +199,7 @@ describe("coordination correctness", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("labels artifact state counters separately and never describes one's own handoff as held by another", async () => {
+  it("omits artifact state counters and never describes one's own handoff as held by another", async () => {
     const f = fixture();
     expect(
       await runRoomCli(
@@ -217,8 +218,9 @@ describe("coordination correctness", () => {
     const text = f.output.join("");
     expect(text).toContain("holder you");
     expect(text).not.toContain("held by another participant");
-    expect(text).toContain("f1 [state revision 13]");
-    expect(text).toContain("content revision r2");
+    expect(text).toContain("f1");
+    expect(text).not.toContain("state revision 13");
+    expect(text).not.toContain("content revision r2");
   });
 
   it("does not invent a pending decision in a room with only action results", async () => {
@@ -264,7 +266,8 @@ describe("coordination correctness", () => {
       ),
     ).toBe(0);
     expect(f.output.join("")).toContain("EXCERPT");
-    expect(f.output.join("")).toContain("Revision: r2");
+    expect(f.output.join("")).toContain("Version: v2");
+    expect(f.output.join("")).not.toContain("Revision: r2");
     expect(f.output.join("")).toContain("selected");
     expect(f.output.join("")).not.toContain("unselected-secret-test-body");
     expect(f.state().readDelivery).toBeUndefined();
@@ -319,8 +322,8 @@ describe("coordination correctness", () => {
     });
     expect(await runRoomCli(["act", "review", "a1"], f.io(fetch))).toBe(0);
     expect(f.output[0]).toContain("changes since your last formally reviewed revision");
-    expect(f.output[0]).toContain("Current: v2; revision r2");
-    expect(f.output[0]).toContain("Base: v1; revision r1");
+    expect(f.output[0]).toContain("Current: v2.");
+    expect(f.output[0]).toContain("Base: v1.");
     expect(f.output[0]).toContain("--- artifact v1");
     expect(f.output[0]).toContain("INCOMPLETE");
     const calls = fetch.mock.calls.length;
@@ -393,7 +396,7 @@ describe("coordination correctness", () => {
   });
 
   it.each([undefined, "old-revision"])(
-    "never endorses latest bytes for an absent or stale pin (%s)",
+    "requires a read even when a caller supplies an exact pin (%s)",
     async (pin) => {
       const f = fixture();
       let writes = 0;
@@ -414,9 +417,8 @@ describe("coordination correctness", () => {
         ),
       ).toBe(1);
       expect(writes).toBe(0);
-      expect(f.errors.join("")).toContain(
-        pin ? "no approval was recorded" : "records your approval",
-      );
+      expect(f.errors.join("")).toContain("Read action a1");
+      expect(fetch).not.toHaveBeenCalled();
     },
   );
 
@@ -492,7 +494,10 @@ describe("coordination correctness", () => {
         throw new Error(`unexpected request ${req.url}`);
       });
       expect(
-        await runRoomCli(["act", "review", "a1", "--revision=r2", "--approve"], f.io(fetch)),
+        await runAfterResourceRead(
+          ["act", "review", "a1", "--revision=r2", "--approve"],
+          f.io(fetch),
+        ),
       ).toBe(1);
       expect(puts).toBe(1);
       expect(f.errors.join("")).not.toContain("round settled");
