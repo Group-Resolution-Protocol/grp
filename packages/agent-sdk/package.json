@@ -1,6 +1,6 @@
 {
   "name": "@grp-protocol/sdk",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "TypeScript client and receipt verification helpers for the Group Resolution Protocol.",
   "license": "Apache-2.0",
   "type": "module",
@@ -29,7 +29,7 @@
     "@noble/ed25519": "^3.1.0"
   },
   "devDependencies": {
-    "@grp-protocol/audit": "^0.1.0",
+    "@grp-protocol/audit": "^1.0.0",
     "@types/node": "^22.10.5",
     "typescript": "^5.7.3",
     "vitest": "4.1.11"

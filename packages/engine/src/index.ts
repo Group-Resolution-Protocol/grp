@@ -13,7 +13,7 @@
 // The registry stays open for v2+ mechanisms (recurring patronage,
 // pairwise QF, milestone escrow, parliamentary procedure) added later.
 
-export const ENGINE_VERSION = "0.2.0";
+export const ENGINE_VERSION = "1.0.0";
 
 export type MechanismKind =
   | "generic_vote"

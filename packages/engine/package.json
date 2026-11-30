@@ -1,6 +1,6 @@
 {
   "name": "@grp-protocol/engine",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "Pure-function reference implementations of GRP decision mechanisms.",
   "license": "Apache-2.0",
   "type": "module",
@@ -26,7 +26,7 @@
     "build": "tsc"
   },
   "dependencies": {
-    "@grp-protocol/audit": "^0.1.0"
+    "@grp-protocol/audit": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

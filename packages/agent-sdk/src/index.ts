@@ -21,7 +21,7 @@ export {
   verifyAgreementReceiptSemantics,
 } from "./agreement-receipt.js";
 
-export const SDK_VERSION = "0.1.0";
+export const SDK_VERSION = "1.0.0";
 
 export type GrpAuth =
   | { kind: "token"; token: string }
