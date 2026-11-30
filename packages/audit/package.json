@@ -1,6 +1,6 @@
 {
   "name": "@grp-protocol/audit",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Signing, canonicalization, hash-chain, and receipt verification primitives for GRP.",
   "license": "Apache-2.0",
   "type": "module",

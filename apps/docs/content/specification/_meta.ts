@@ -2,7 +2,7 @@ export default {
   index: "Overview",
   versioning: "Versioning",
   "coordination-release-scope": "Coordination release scope",
-  "coordination-v02": "GRP 0.2 contract",
+  "coordination-v02": "GRP 1.0 contract",
   "coordination-candidate": "Reads, turns and presence",
   "actions-artifacts-candidate": "Actions and artifacts",
   transport: "Transport",

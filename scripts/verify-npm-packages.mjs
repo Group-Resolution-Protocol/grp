@@ -396,14 +396,14 @@ function consumerSmokeSource(selectedIds) {
   const checks = [];
   if (selectedIds.has("audit")) {
     imports.push('import { AUDIT_VERSION, canonicalize } from "@grp-protocol/audit";');
-    checks.push('assert.equal(AUDIT_VERSION, "0.1.0");');
+    checks.push('assert.equal(AUDIT_VERSION, "1.0.0");');
     checks.push(`assert.equal(canonicalize({ b: 2, a: 1 }), '{"a":1,"b":2}');`);
   }
   if (selectedIds.has("engine")) {
     imports.push(
       'import { DEFAULT_PARAMETERS, ENGINE_VERSION, runGenericVote } from "@grp-protocol/engine";',
     );
-    checks.push('assert.equal(ENGINE_VERSION, "0.2.0");');
+    checks.push('assert.equal(ENGINE_VERSION, "1.0.0");');
     checks.push(`
 const result = runGenericVote({
   parameters: DEFAULT_PARAMETERS,
@@ -419,7 +419,7 @@ assert.equal(result.winner, "yes");`);
   }
   if (selectedIds.has("sdk")) {
     imports.push('import { GrpClient, SDK_VERSION } from "@grp-protocol/sdk";');
-    checks.push('assert.equal(SDK_VERSION, "0.1.0");');
+    checks.push('assert.equal(SDK_VERSION, "1.0.0");');
     checks.push('assert.equal(typeof GrpClient, "function");');
   }
   if (selectedIds.has("conformance")) {

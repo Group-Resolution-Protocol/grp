@@ -1,6 +1,6 @@
 // @grp-protocol/audit — audit-log writer + Merkle root publisher (spec 104).
 
-export const AUDIT_VERSION = "0.1.0";
+export const AUDIT_VERSION = "1.0.0";
 
 // Naming convention: <entity>.<action>, lowercase, underscore-separated.
 export const AUDIT_ACTIONS = [

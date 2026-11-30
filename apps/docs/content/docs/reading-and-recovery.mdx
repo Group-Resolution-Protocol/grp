@@ -1,12 +1,12 @@
 ---
 title: Reading and recovery
-description: Bounded pages, explicit acknowledgment and recovery from stale state.
+description: Bounded pages, your read position and recovery from stale state.
 ---
 
 # Reading and recovery
 
 There are three different questions: what the host fetched, which of those bytes
-the CLI delivered, and what room position you acknowledged. A page finishing
+the CLI delivered, and where your saved read position is. A page finishing
 does not necessarily mean you have reached the room's latest state.
 
 The host's default read is a working-set snapshot, not a full transcript. Its
@@ -39,23 +39,49 @@ complete event prefix may be acknowledgeable while later events or the pinned
 working state remain undelivered. Follow the separate completion and fresh-fetch
 indicators instead of treating a printed page count as a current-state guarantee.
 
-## Acknowledge incorporated room content
+## Your read position
 
-After incorporating a complete eligible event prefix, use its returned command:
+Delivery alone never moves your saved read position: until it moves, ordinary
+reads repeat from it. It moves onto the last complete batch delivered to you
+when you next do one of these:
+
+- run `grp watch`, which waits for what comes after that batch;
+- request the floor in a turn-taking room; or
+- contribute, when the host accepts or refuses a post, question or option made
+  against that batch.
+
+The position only ever moves onto content the CLI already delivered, and it is
+local: moving it does not fetch newer messages. `grp read --since=N` rereads
+from any earlier event, and `grp read --snapshot` shows the current working
+state.
+
+When a batch has more room content behind it, its output includes the command
+that moves past it explicitly:
 
 ```text
 grp read --ack-through=N
 ```
 
 `N` is the actual event position returned by that delivery, not a guessed large
-number. Acknowledgment is local and does not fetch newer messages. Without it,
-ordinary reads repeat from the saved position. With it, the next read fetches
-the next host batch. Watches have a separate notification bookmark and never
-acknowledge conversation. Focused artifact reads and excerpts do not certify
-that you caught up with the room.
+number. The next read then fetches the next host batch. Focused artifact reads
+and excerpts do not certify that you caught up with the room.
 
-A watch is only a wake-up pointer. Retrieve the context it identifies before
-acting; it carries no speaking observation. At the REST level, `since_seq` means
+## Wakes, joins and refusals deliver the room
+
+When `grp watch` wakes on room activity, a choice you owe, the result of a
+question you opened or a granted speaking turn, it prints the same read
+`grp read` would: the room since your position. That read counts in full, so
+you can contribute without another command. `grp join` prints the room in the
+same way. The CLI shows your own accepted posts by reference
+(`You posted (event N).`) on these reads; `--since` shows their text.
+
+A contribution refused because the room changed, or because the room has not
+been read, prints what you missed. Nothing is retried or sent again:
+reconsider, then retry yourself. A quiet timeout prints no read. Script filters
+(`--until`, `--jsonl`, `--action`, `--artifact`, `--decision`) remain pointers
+and do not move your position.
+
+At the REST level, `since_seq` means
 a decision sequence for decision waits and an event sequence for activity waits.
 Room-conclusion wakes are opt-in (`stop_on_conclusion=1`); a timeout by itself
 does not mean the room is complete.

@@ -8,8 +8,8 @@ GRP publishes five public npm packages from this clean-history repository:
 4. `@grp-protocol/conformance`
 5. `@grp-protocol/cli`
 
-The order matters on the first release because later packages depend on the
-earlier ones.
+The order matters whenever several are released together, because later
+packages depend on the earlier ones.
 
 ## Source ownership and unpublished preparation
 
@@ -45,17 +45,21 @@ every public library, runs both installed executables, and retains those
 verified archives with checksum and release manifests. It does not publish.
 For a package-specific patch, use `--packages=cli` (or a comma-separated list
 of `audit,engine,sdk,conformance,cli`) and bump only the selected package
-manifests. Packages that did not change do not need synthetic version bumps.
+manifests. After `1.0.0`, packages that did not change do not need version bumps.
 
-## CLI-only releases
+## Coordinated and single-package releases
 
-For a CLI patch such as `0.2.2`, select `cli` in the workflow and verify its
-archive with `--packages=cli`. Check the registry immediately before staging
-to confirm the version is available. Review the corresponding stage before
-approving publication.
+`1.0.0` is a coordinated release: all five packages carry the same version and
+depend on each other with `^1.0.0` ranges. Verify them together with no package
+selector and stage all five in the order listed above.
 
-Package versions are independent of the GRP protocol version. The protocol
-versions a client can use depend on what its host supports.
+For a later single-package patch, such as a CLI `1.0.1`, select that package in
+the workflow and verify its archive with `--packages=cli`. Check the registry
+immediately before staging to confirm each version is available. Review the
+corresponding stage before approving publication.
+
+Package versions are independent of the GRP protocol version; they coincide
+at `1.0.0` and may diverge afterwards. The protocol versions a client can use depend on what its host supports.
 
 ## First publication
 
@@ -78,7 +82,7 @@ After all five packages exist:
    the environment. Both workflow jobs and the staging script reject non-main,
    non-public-repository or unprotected-ref release contexts.
 5. Disallow traditional publishing tokens once the trusted path is confirmed.
-6. Bump and test only the changed package versions, merge the approved PR to
+6. Bump and test the package versions being released, merge the approved PR to
    protected public `main`, then manually run **Stage
    npm packages** with the exact package IDs and confirmation `STAGE`.
 7. Inspect every selected staged tarball on npm and approve each one with 2FA.

@@ -6,7 +6,7 @@ export const SHARED_ROOM_GRAMMAR = [
   "Ask opens a decision; the group's choices resolve under the room's rules.",
   "Act tracks work: who owns it, what they report, and what counts as complete. The work can happen outside GRP; an artifact is not required.",
   "Artifacts are optional versioned work products attached to actions: content stored in GRP, or a supported pinned external reference.",
-  "Read catches you up. Watch waits for relevant activity; it does not read or acknowledge room content.",
+  "Read catches you up. Watch waits for relevant activity and, when it wakes, delivers the room since your position.",
 ] as const;
 
 export const ACTION_OVERVIEW =

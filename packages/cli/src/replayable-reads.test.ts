@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import { runAfterResourceRead } from "../test-support/read-before-resource-write.js";
 import {
   setRoomObservedStateRevision,
   setRoomStaleWriteRecovery,
@@ -10,7 +11,7 @@ import {
 } from "./provider-config.js";
 import { runRoomCli } from "./room-cli.js";
 
-function fixture() {
+function fixture(afterResourceRead = false) {
   const path = join(mkdtempSync(join(tmpdir(), "grp-replay-")), "config.json");
   writeFileSync(
     path,
@@ -43,7 +44,7 @@ function fixture() {
       throw new Error("Unexpected network request");
     },
   ) =>
-    runRoomCli(args, {
+    (afterResourceRead ? runAfterResourceRead : runRoomCli)(args, {
       env,
       fetch,
       stdin: Readable.from([]),
@@ -136,8 +137,10 @@ describe("replayable read coordination", () => {
   it("deduplicates completion after interrupted cache persistence and never refreshes new recovery", async () => {
     const f = fixture();
     expect(await f.run(["read"], async () => json(delta(6, "response")))).toBe(0);
-    const token = f.replay();
-    const cachePath = join(`${f.path}.deliveries-v2`, `${token.split(":")[0]}.json`);
+    const filename = readdirSync(`${f.path}.deliveries-v2`).find((name) => name.endsWith(".json"));
+    if (!filename) throw new Error("Missing delivery cache");
+    const token = `${filename.slice(0, -5)}:0`;
+    const cachePath = join(`${f.path}.deliveries-v2`, filename);
     const cache = JSON.parse(readFileSync(cachePath, "utf8"));
     cache.next = 0; // Crash after atomic config effects, before cache-progress save.
     writeFileSync(cachePath, JSON.stringify(cache));
@@ -207,7 +210,7 @@ describe("truthful exact-review recovery", () => {
   it.each(["action.review_closed", "idempotency.in_progress"])(
     "uses error code %s when the round changes during submission",
     async (code) => {
-      const f = fixture();
+      const f = fixture(true);
       let puts = 0;
       const fetch: typeof globalThis.fetch = async (input, init) => {
         const request = new Request(input, init);
@@ -273,7 +276,7 @@ describe("truthful exact-review recovery", () => {
   ])(
     "reports $expected without changing the supplied endorsement",
     async ({ review, revision, expected, late }) => {
-      const f = fixture();
+      const f = fixture(true);
       const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
         const request = new Request(input, init);
         expect(request.method).toBe("GET");

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import { runAfterResourceRead } from "../test-support/read-before-resource-write.js";
 import { runRoomCli } from "./room-cli.js";
 
 const BASE_URL = "https://operator.example";
@@ -220,8 +221,8 @@ describe("spec 249 CLI review convergence", () => {
     expect(rendered).toContain(
       "Review round 3 — changes since your last formally reviewed revision",
     );
-    expect(rendered).toContain("Current: v2; revision revision-2; SHA-256");
-    expect(rendered).toContain("Base: v1; revision revision-1; SHA-256");
+    expect(rendered).toContain("Current: v2.");
+    expect(rendered).toContain("Base: v1.");
     expect(rendered).toContain("stable-2 — modified; current ¶2; base ¶2");
     expect(rendered).toContain("-Old clause.");
     expect(rendered).toContain("+New clause.");
@@ -266,7 +267,7 @@ describe("spec 249 CLI review convergence", () => {
 
     const formal = runIo(env, fetch);
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         ["act", "review", "action-1", "--revision=revision-2", "--approve"],
         formal.io,
       ),
@@ -278,7 +279,7 @@ describe("spec 249 CLI review convergence", () => {
 
     const correction = runIo(env, fetch);
     expect(
-      await runRoomCli(
+      await runAfterResourceRead(
         [
           "act",
           "review-note",

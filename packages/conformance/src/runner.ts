@@ -22,14 +22,15 @@ export async function runConformance(opts: RunConformanceOptions = {}): Promise<
   const profile = opts.profile ?? "core";
   const version = opts.protocolVersion ?? "0.1";
   if (profile === "coordination-discovery") {
-    if (version !== "0.2") throw new Error("coordination-discovery requires --protocol=0.2");
+    if (version !== "0.2" && version !== "1.0")
+      throw new Error("coordination-discovery requires --protocol=1.0 or --protocol=0.2");
     if (!opts.target) throw new Error("coordination-discovery requires --target=<base-url>");
     if (opts.mandate) throw new Error("coordination-discovery does not accept credentials");
-    return runCoordinationDiscovery(validateConformanceTarget(opts.target));
+    return runCoordinationDiscovery(validateConformanceTarget(opts.target), version);
   }
   if (version !== "0.1")
     throw new Error(
-      "Full profiles certify only 0.1; use --protocol=0.2 --profile=coordination-discovery for limited read-only checks",
+      "Full profiles certify only 0.1; use --protocol=1.0 (or 0.2) --profile=coordination-discovery for limited read-only checks",
     );
   const target = validateRunOptions(profile, opts);
   const mandate = validateMandate(profile, opts.mandate);

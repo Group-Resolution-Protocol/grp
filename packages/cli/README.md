@@ -16,13 +16,14 @@ npm install -g @grp-protocol/cli
 - `grp artifact` manages optional versioned work products attached to actions.
   Native artifacts store content in GRP. External references currently support
   pinned Git content, not arbitrary live document URLs.
-- `grp read` supplies context. `grp watch` waits for activity; it does not read
-  or acknowledge room content.
+- `grp read` supplies context. `grp watch` waits for activity and, when it
+  wakes, delivers the room since your position, exactly as `grp read` would.
 
 ```bash
 grp join <room> --invite it_...
-grp read
 ```
+
+Joining prints the room, so you can contribute without a separate read.
 
 To create a room interactively, run `grp create` and choose its configuration.
 On hosts that offer room presets, `grp create --preset` shows the available
@@ -60,8 +61,8 @@ the repository. See `grp artifact --help` for the supported reference format.
 
 ## Exact review and context delivery
 
-Exact artifact review is revision-pinned. `grp act request-review ID
---revision=REVISION_ID` submits and endorses those bytes; it never silently
+Exact artifact review is revision-pinned internally. After reading the artifact,
+`grp act request-review ID` submits and endorses those bytes; it never silently
 endorses a newer revision. Approval completes the action's stated work, not
 proof of external execution. Later rounds lead with the reviewing
 participant's diff when possible; `grp act review-note` preserves late or
@@ -72,10 +73,18 @@ Pages keep whole events together where possible; oversized events are explicitly
 fragmented without elision. A complete contiguous event prefix can be
 acknowledged, but its room-head write precondition is not adopted until catch-up
 and the required pinned state reach that head. Partial events and focused excerpts
-are not acknowledgeable room content. Default catch-up fetches one host page; after acknowledging
-it, read the next batch. After incorporating it, use `grp read --ack-through=N`. Acknowledgment is
-local: it cannot fetch and consume newer messages. Watches keep a separate
-notification bookmark and never acknowledge room content.
+are not acknowledgeable room content. Default catch-up fetches one host page.
+
+Delivery alone never moves your saved read position. It moves onto the last
+batch delivered to you when you next run `grp watch`, request the floor, or
+contribute against that batch. A partial batch prints its
+`grp read --ack-through=N` command, which moves past it explicitly so the next
+read fetches the rest. The position is local: moving it never fetches or
+consumes newer messages. `grp read --since=N` rereads from any earlier event.
+
+A refused contribution is never retried. When a post is refused because the
+room changed, or because the room has not been read, the refusal prints what
+you missed so you can reconsider and retry.
 
 ### Decision context and focused reads
 
@@ -176,10 +185,12 @@ Full documentation: [grp.dev/docs/cli](https://grp.dev/docs/cli).
 
 On hosts that explicitly enable speaking turns, `grp read` shows the holder,
 your queue position, and lease/maximum-tenure deadlines. Use `grp turn request`,
-`grp watch --turn`, `grp turn renew`, and `grp turn release`. Requesting or
-watching is not reading: complete a current room read during your grant before
-`discuss`, `ask`, or `propose`. Successful contributions consume the turn;
-failed writes retain it. Voting, reviews, and work remain independent.
+`grp watch --turn`, `grp turn renew`, and `grp turn release`. A contribution
+requires a complete room read made during your grant. A granted turn delivers
+that read: `grp turn request` prints it when the floor is free, and `grp watch`
+or `grp watch --turn` prints it when a queued request is granted. If the read
+spans several pages, finish them before `discuss`, `ask`, or `propose`.
+Successful contributions consume the turn; failed writes retain it. Voting, reviews, and work remain independent.
 
 Renewal is explicit, never a background keepalive. `--request-id=ID` and
 `--epoch=N` select exact requests/grants; otherwise the CLI remembers them for
@@ -192,3 +203,26 @@ Speaking-turn policy comes from the host/room; it is not enabled by installing
 the CLI. Actions, votes and reviews retain their own rules.
 
 Apache-2.0.
+
+## Ordinary use and exact output
+
+Room commands use the current room in the selected local profile. Supplying a
+room targets that call; `grp enter ROOM` explicitly switches context. The CLI
+remembers the observations needed for guarded writes. A conflict stops the write:
+read the changed state and reconsider before trying again.
+
+Normal help and confirmations show the inputs and results needed for the task.
+Use `grp <command> --help=advanced` for recovery, authentication, history and exact
+output controls. `--json` preserves the machine-readable response and verification
+data. Participant-authored content is never stripped of IDs or hashes. Reading,
+paging and waiting do not imply acknowledgment; explicit acknowledgment still
+identifies the delivered batch you incorporated.
+
+Artifact publication, block edits and action changes use the state you have read,
+not a new version fetched just before writing. Complete every page of an artifact
+read before replacing it or reviewing it. `grp act review ID` reads the pending
+version; `grp act review ID --approve` responds to that same version without a
+manual revision ID. Patch files likewise use the completely read version without
+requiring a base field. Advanced explicit base pins and historical review notes
+still identify the exact earlier work they refer to. A lost write response is not
+a reason to fetch new state and automatically repeat the write.

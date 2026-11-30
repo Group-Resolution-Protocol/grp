@@ -10,6 +10,16 @@ This page tracks protocol-affecting changes, latest first. Editorial-only revisi
 their historical scope. For package versions, user-facing improvements and
 upgrade guidance, see the [release notes](/changelog).
 
+## 2026-11-30 — GRP 1.0
+
+GRP `1.0` is identical to `0.2`; the [contract](/specification/coordination-v02)
+changes only its version label. A host may serve both versions and answers the
+highest one a caller lists: `1.0` to clients that list it, `0.2` to earlier
+clients. Discovery is negotiated per request in the same way, and a `1.0`
+declaration reports coordination `status: "stable"`. Receipts, mandates and
+hash chains carry no protocol version, so receipts issued earlier verify
+unchanged.
+
 ## 2026-09-26 — GRP 0.2: actions and shared work
 
 Actions record responsibility and completion; optional artifacts preserve
@@ -199,7 +209,7 @@ Role-scoped MCP catalogs: the participant server at `/mcp` (7 tools), the host s
 - Delegation chains (liquid-democracy stub).
 - Standing position documents shipped as an optional VC at v0.1; the federated registry publishing flow and mechanism extension namespace remain v0.2.
 
-**Deferred to v1.0+:**
+**Deferred to a later version:**
 
 - Money-flow primitives (payment authorization, escrow, disbursement).
 - Cross-operator state federation.

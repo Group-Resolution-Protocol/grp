@@ -16,36 +16,70 @@ const validate = (name, value) => {
   return check(value);
 };
 const hash = "a".repeat(64);
-test("versioned subset excludes working signals and negotiates every operation", () => {
-  const versioned = JSON.parse(
+const readVersioned = (file) =>
+  JSON.parse(readFileSync(new URL(`../docs/reference/openapi/${file}`, import.meta.url), "utf8"));
+for (const release of [
+  { version: "0.2", file: "grp-v0.2-coordination.openapi.json", status: "draft-unreleased" },
+  { version: "1.0", file: "grp-v1.0-coordination.openapi.json", status: "stable" },
+]) {
+  test(`${release.version} subset excludes working signals and negotiates every operation`, () => {
+    const versioned = readVersioned(release.file);
+    assert.equal(versioned.info.version, release.version);
+    assert.equal(versioned["x-grp-base-contract"], "grp-v0.1.openapi.json");
+    assert.equal(versioned["x-grp-status"], release.status);
+    const paths = Object.keys(doc.paths).filter((path) => !path.includes("working-signals"));
+    assert.deepEqual(Object.keys(versioned.paths), paths);
+    let operations = 0;
+    for (const item of Object.values(versioned.paths)) {
+      for (const [method, operation] of Object.entries(item)) {
+        operations++;
+        const header = operation.parameters.find((p) => p.name === "X-GRP-Accept-Protocol");
+        assert.equal(header.in, "header");
+        assert.equal(header.required, method !== "get");
+        assert(header.schema.example.split(", ").includes(release.version));
+        assert(operation.responses["409"]);
+        for (const response of Object.values(operation.responses)) {
+          assert.equal(response.headers["X-GRP-Protocol-Version"].schema.const, release.version);
+          ajv.compile({
+            components: versioned.components,
+            ...response.content["application/json"].schema,
+          });
+        }
+      }
+    }
+    assert.equal(operations, 24);
+  });
+}
+test("the 1.0 subset is the 0.2 subset under its stable label", () => {
+  const current = readVersioned("grp-v1.0-coordination.openapi.json");
+  const earlier = JSON.parse(
     readFileSync(
       new URL("../docs/reference/openapi/grp-v0.2-coordination.openapi.json", import.meta.url),
       "utf8",
-    ),
+    )
+      .replaceAll("Successful candidate response;", "Successful response;")
+      .replaceAll("listed in the draft guide.", "listed in the coordination guide."),
   );
-  assert.equal(versioned.info.version, "0.2");
-  assert.equal(versioned["x-grp-base-contract"], "grp-v0.1.openapi.json");
-  assert.equal(versioned["x-grp-status"], "draft-unreleased");
-  const paths = Object.keys(doc.paths).filter((path) => !path.includes("working-signals"));
-  assert.deepEqual(Object.keys(versioned.paths), paths);
-  let operations = 0;
-  for (const item of Object.values(versioned.paths)) {
-    for (const [method, operation] of Object.entries(item)) {
-      operations++;
-      const header = operation.parameters.find((p) => p.name === "X-GRP-Accept-Protocol");
-      assert.equal(header.in, "header");
-      assert.equal(header.required, method !== "get");
-      assert(operation.responses["409"]);
-      for (const response of Object.values(operation.responses)) {
-        assert.equal(response.headers["X-GRP-Protocol-Version"].schema.const, "0.2");
-        ajv.compile({
-          components: versioned.components,
-          ...response.content["application/json"].schema,
-        });
+  assert(!/unreleased|candidate|draft guide/i.test(JSON.stringify(current)));
+  // Paths, operations, parameters, request bodies and every schema are shared;
+  // only the version label, its negotiation header values and status differ.
+  const normalize = (contract) => {
+    const copy = structuredClone(contract);
+    copy.info = { ...copy.info, title: "", version: "", description: "" };
+    copy["x-grp-status"] = "";
+    for (const item of Object.values(copy.paths)) {
+      for (const operation of Object.values(item)) {
+        const header = operation.parameters.find((p) => p.name === "X-GRP-Accept-Protocol");
+        header.description = "";
+        header.schema.example = "";
+        for (const response of Object.values(operation.responses)) {
+          response.headers["X-GRP-Protocol-Version"].schema.const = "";
+        }
       }
     }
-  }
-  assert.equal(operations, 24);
+    return copy;
+  };
+  assert.deepEqual(normalize(current), normalize(earlier));
 });
 const pointer = { id: "revision", ordinal: 1, sha256: hash };
 const presentation = {

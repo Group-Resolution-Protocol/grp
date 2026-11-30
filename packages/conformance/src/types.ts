@@ -33,7 +33,7 @@ export interface ConformanceCaseResult {
 
 export interface ConformanceReport {
   schema_version: 1;
-  protocol_version: typeof GRP_CONFORMANCE_VERSION | "grp/0.2";
+  protocol_version: typeof GRP_CONFORMANCE_VERSION | "grp/0.2" | "grp/1.0";
   profile: ConformanceProfile;
   target: string | null;
   generated_at: string;
@@ -51,7 +51,7 @@ export interface ConformanceReport {
 }
 
 export interface RunConformanceOptions {
-  protocolVersion?: "0.1" | "0.2";
+  protocolVersion?: "0.1" | "0.2" | "1.0";
   profile?: ConformanceProfile;
   target?: string;
   allowWrites?: boolean;

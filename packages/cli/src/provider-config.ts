@@ -48,11 +48,20 @@ export interface RoomContext {
   lastSeenSeq?: number;
   /** Exact interval emitted by the last eligible room read. No new fetch is
    * performed when this interval is explicitly acknowledged. */
-  readDelivery?: { from: number; through: number; kind: "catch_up" | "snapshot" };
+  readDelivery?: {
+    from: number;
+    through: number;
+    kind: "catch_up" | "snapshot";
+    /** Delivered to an explicit credential, not the remembered seat. */
+    other?: true;
+  };
   /** Idempotent local delivery effects, bounded to the retained delivery lifetime. */
   readCompletions?: { id: string; page: number; expires: number }[];
   /** Notification progress only; never consumes room content. */
   lastNotifiedSeq?: number;
+  /** Delivered positions each followed by the caller's own accepted post: the
+   * first discussion entry after one is the caller's, by the accepted fence. */
+  ownPostsAfter?: number[];
   /** Derived compatibility alias of observations.global. Legacy raw values
    * are discarded; guarded commands only use the versioned certificates. */
   observedStateRevision?: string;
@@ -449,7 +458,10 @@ export function setRoomDeliveryState(
   config: ProviderConfig,
   slug: string,
   baseUrl: string | undefined,
-  change: Pick<RoomContext, "readDelivery" | "lastNotifiedSeq" | "readCompletions">,
+  change: Pick<
+    RoomContext,
+    "readDelivery" | "lastNotifiedSeq" | "readCompletions" | "ownPostsAfter"
+  >,
 ): ProviderConfig {
   const next = normalizeProviderConfig(config);
   const targetBase = baseUrl ? normalizeBaseUrl(baseUrl) : undefined;
@@ -1121,6 +1133,13 @@ function normalizeRoomContext(raw: Partial<RoomContext>): RoomContext {
       : {}),
     ...(Number.isSafeInteger(raw.lastNotifiedSeq) && (raw.lastNotifiedSeq ?? -1) >= 0
       ? { lastNotifiedSeq: raw.lastNotifiedSeq }
+      : {}),
+    ...(Array.isArray(raw.ownPostsAfter)
+      ? {
+          ownPostsAfter: raw.ownPostsAfter
+            .filter((seq) => Number.isSafeInteger(seq) && seq >= 0)
+            .slice(-16),
+        }
       : {}),
     ...(raw.coordinationStateCapability === "experimental" ||
     raw.coordinationStateCapability === "coordination-0.2" ||

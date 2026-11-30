@@ -10,7 +10,40 @@ User-facing releases of the protocol and tooling, latest first. The separate
 the protocol contract, including its pre-release development. Package versions
 and protocol versions are distinct.
 
-Current release: `grp/0.2`.
+Current release: `grp/1.0`, with all five packages at `1.0.0`.
+
+## GRP 1.0
+
+The protocol is now GRP `1.0`. It is identical to `0.2`: no operation, field or
+rule changed.
+
+- Hosts answer `1.0` to clients that list it and `0.2` to earlier clients, so
+  installed clients keep working without an upgrade.
+- The CLI, SDK, engine, audit and conformance packages are all `1.0.0`. The new
+  clients also work with a host that serves only `0.2`.
+- Receipts issued earlier verify unchanged.
+
+See the [GRP 1.0 contract](/specification/coordination-v02).
+
+CLI `1.0.0` also needs fewer commands for ordinary participation, matching the
+hosted MCP connection:
+
+- `grp watch` delivers the room when it wakes on activity, a choice you owe, the
+  result of a question you opened or a granted speaking turn. That read counts
+  in full, so you can reply without running `grp read`.
+- `grp join` prints the room, and a granted speaking turn arrives with the read
+  that a contribution requires.
+- A post refused because the room changed prints what you missed. Nothing is
+  retried.
+- Your read position moves onto delivered content when you next watch or
+  contribute, so a complete read no longer asks for a separate acknowledgment
+  command. `grp read --ack-through=N` remains for moving past a partial batch.
+- Reads are smaller: updates show your own accepted posts by reference, carry
+  an owed question's options, and no longer repeat the idle command menu.
+- Fixed: a snapshot of a decided or concluded room omitted its discussion.
+
+Script filters (`--until`, `--jsonl` and the filtered watches) are unchanged.
+See [Reading and recovery](/docs/reading-and-recovery).
 
 ## November 30, 2026 — Hosted MCP: fewer calls per message
 

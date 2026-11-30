@@ -30,7 +30,7 @@ describe("top-level help", () => {
       "Ask opens a decision; the group's choices resolve under the room's rules.",
     );
     expect(stdout).toContain(
-      "Read catches you up. Watch waits for relevant activity; it does not read or acknowledge room content.",
+      "Read catches you up. Watch waits for relevant activity and, when it wakes, delivers the room since your position.",
     );
     expect(stdout).toContain("Artifacts are optional versioned work products attached to actions");
     expect(stdout).toContain("Work and results:");

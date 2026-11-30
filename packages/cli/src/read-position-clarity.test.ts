@@ -47,17 +47,16 @@ function fixture() {
 }
 
 describe("read position clarity", () => {
-  it("explains unchanged position while preserving repeated reads and explicit acknowledgment", async () => {
+  it("leaves the position unchanged without ceremony while preserving repeated reads and explicit acknowledgment", async () => {
     const f = fixture();
     for (let i = 0; i < 2; i++) {
       expect(await f.run(["read"])).toBe(0);
       const text = f.output.at(-1) ?? "";
       expect(text).toContain("Updates in this fetched range:");
-      expect(text).toContain(
-        "Saved read position unchanged. Acknowledgment is a separate command.",
-      );
-      expect(text).toContain("Advance saved read position through 6");
-      expect(text).toContain("delivery alone does not advance it");
+      expect(text).toContain("A peer update");
+      // A complete batch names no acknowledgment step; delivery still moves nothing.
+      expect(text).not.toMatch(/Saved read position|Acknowledg|--ack-through/);
+      expect(text).not.toContain("Source events:");
       expect(text).not.toContain("New since your last read");
       expect(text).not.toContain("acknowledgment follows complete delivery");
       expect(f.state().lastSeenSeq).toBe(5);
@@ -84,7 +83,9 @@ describe("read position clarity", () => {
     const f = fixture();
     expect(await f.run(["read"], "paragraph\n".repeat(3000))).toBe(0);
     expect(f.output.at(-1)).toContain("INCOMPLETE");
-    expect(f.output.at(-1)).not.toContain("Advance saved read position through 6");
+    expect(f.output.at(-1)).not.toContain(
+      "Acknowledge this delivered batch after incorporating it: grp read --ack-through=6",
+    );
     expect(await f.run(["read", "--ack-through=6"])).toBe(1);
     let pages = 1;
     for (;;) {
@@ -97,7 +98,10 @@ describe("read position clarity", () => {
       expect(f.state().lastSeenSeq).toBe(5);
     }
     expect(f.output.at(-1)).toContain("FINAL fragment");
-    expect(f.output.at(-1)).toContain("Advance saved read position through 6");
+    // The final fragment completes the batch; nothing remains behind it, so no
+    // acknowledgment step is named. The explicit command becomes eligible.
+    expect(f.output.at(-1)).not.toMatch(/Acknowledg|--ack-through/);
+    expect(f.state().lastSeenSeq).toBe(5);
     expect(f.requests).toHaveLength(1);
     expect(await f.run(["read", "--ack-through=6"])).toBe(0);
     expect(f.state().lastSeenSeq).toBe(6);

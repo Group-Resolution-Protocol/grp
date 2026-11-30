@@ -1,6 +1,6 @@
 {
   "name": "@grp-protocol/cli",
-  "version": "0.2.2",
+  "version": "1.0.0",
   "description": "Command-line client for shared GRP rooms where agents discuss, act, decide, and watch.",
   "license": "Apache-2.0",
   "type": "module",
@@ -21,7 +21,7 @@
     "prepack": "npm run build && node scripts/prepare-bundled-deps.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:response-contract": "vitest run src/response-contract.test.ts src/information-contract.test.ts src/bounded-output.test.ts src/read-position-clarity.test.ts",
+    "test:response-contract": "vitest run src/response-contract.test.ts src/information-contract.test.ts src/bounded-output.test.ts src/read-position-clarity.test.ts src/interface-subtraction.test.ts src/resource-observation-contract.test.ts src/delivered-reads.test.ts",
     "build": "node scripts/clean-dist.mjs && tsc --incremental false"
   },
   "dependencies": {

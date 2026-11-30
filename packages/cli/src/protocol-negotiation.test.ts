@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -19,6 +19,12 @@ const discovery = {
     },
   },
 };
+const discovery10 = {
+  protocol_version: "1.0",
+  metadata: {
+    coordination: { ...discovery.metadata.coordination, version: "1.0", status: "stable" },
+  },
+};
 function fixture() {
   const config = join(mkdtempSync(join(tmpdir(), "grp-protocol-")), "config.json");
   writeFileSync(
@@ -37,6 +43,7 @@ function fixture() {
   );
   const errors: string[] = [];
   return {
+    config,
     errors,
     run: (fetch: typeof globalThis.fetch) =>
       runRoomCli(["discuss", "A contribution"], {
@@ -57,7 +64,7 @@ describe("CLI protocol negotiation", () => {
       if (String(input).endsWith("/.well-known/grp.json")) return Response.json(discovery);
       if (init?.method === "POST") {
         writes++;
-        expect(new Headers(init.headers).get("x-grp-accept-protocol")).toBe("0.1, 0.2");
+        expect(new Headers(init.headers).get("x-grp-accept-protocol")).toBe("0.1, 0.2, 1.0");
         return Response.json(
           { error: { code: "protocol.version_unsupported", message: "Upgrade required" } },
           { status: 409 },
@@ -69,38 +76,55 @@ describe("CLI protocol negotiation", () => {
     expect(writes).toBe(1);
     expect(f.errors.join("\n")).toMatch(/Upgrade required/);
   });
-  it.each(["0.1", "0.2"])("keeps scoped guards and negotiates %s", async (version) => {
+  it.each(["0.1", "0.2", "1.0"])("keeps scoped guards and negotiates %s", async (version) => {
     const f = fixture();
     let writes = 0;
     const result = await f.run(async (input, init) => {
-      expect(new Headers(init?.headers).get("x-grp-accept-protocol")).toBe("0.1, 0.2");
+      expect(new Headers(init?.headers).get("x-grp-accept-protocol")).toBe("0.1, 0.2, 1.0");
       if (String(input).endsWith("/.well-known/grp.json"))
         return Response.json(
-          version === "0.2"
-            ? discovery
-            : {
-                protocol_version: "0.1",
-                metadata: { experimental_coordination_state: { status: "experimental" } },
-              },
+          version === "1.0"
+            ? discovery10
+            : version === "0.2"
+              ? discovery
+              : {
+                  protocol_version: "0.1",
+                  metadata: { experimental_coordination_state: { status: "experimental" } },
+                },
+          { headers: { "x-grp-protocol-version": version } },
         );
       if (init?.method === "POST") {
         writes++;
         expect(new Headers(init.headers).get("x-grp-expected-room-revision")).toBe("7");
-        return Response.json({
-          posted: true,
-          state_revision: "10",
-          conversation_state_revision: "8",
-        });
+        return Response.json(
+          { posted: true, state_revision: "10", conversation_state_revision: "8" },
+          { headers: { "x-grp-protocol-version": version } },
+        );
       }
       return Response.json({ slug: "room", new: [], current_through: 5, page: { complete: true } });
     });
     expect(result, f.errors.join("\n")).toBe(0);
     expect(writes).toBe(1);
+    // Both contract versions store the same label, so saved configuration
+    // needs no migration when a host starts answering 1.0.
+    const saved = JSON.parse(readFileSync(f.config, "utf8"));
+    expect(JSON.stringify(saved)).toContain(
+      version === "0.1" ? '"experimental"' : '"coordination-0.2"',
+    );
   });
   it.each([
     { protocol_version: "0.3" },
+    { protocol_version: "1.1" },
+    { protocol_version: "2.0" },
     { protocol_version: "0.2" },
+    { protocol_version: "1.0" },
     { ...discovery, metadata: { coordination: { version: "0.3" } } },
+    { ...discovery, protocol_version: "1.0" },
+    { ...discovery10, protocol_version: "0.2" },
+    {
+      protocol_version: "0.2",
+      metadata: { coordination: { ...discovery.metadata.coordination, status: "stable" } },
+    },
   ])("never writes after incompatible discovery %j", async (document) => {
     const f = fixture();
     let writes = 0;

@@ -5,9 +5,10 @@ description: Versions and support boundaries for actions, artifacts, and speakin
 
 # Coordination support
 
-GRP `0.2` includes actions, artifacts, exact review and optional speaking turns.
-Use CLI `0.2.2` for these workflows; the corresponding SDK, engine and
-conformance package versions are `0.1.1`. Protocol, package and host versions
+GRP `1.0` includes actions, artifacts, exact review and optional speaking turns.
+Use CLI `1.0.0` for these workflows; the SDK, engine, audit and conformance
+packages are also `1.0.0`. GRP `1.0` is identical to `0.2`, and a host answers
+`0.2` to clients that list only that version. Protocol, package and host versions
 are separate: check a host's discovery metadata for the capabilities it supports.
 
 Actions add durable work records and optional versioned artifacts to rooms
@@ -39,11 +40,11 @@ those operations. A mandate-only room cannot be treated as a participant-token
 room merely because a CLI example uses that authentication.
 
 The [release scope](/specification/coordination-release-scope) defines
-protocol `0.2` with optional REST/token coordination and preserved REST/MCP
+protocol `1.0` with optional REST/token coordination and preserved REST/MCP
 decision operations. Hosted account MCP support is an additional adapter to that
 coordination capability, not a new requirement on every host. It does not rewrite
 the frozen `0.1` requirements.
-Hosts use `0.2` discovery and client negotiation. Operators
+Hosts use `1.0` discovery and client negotiation. Operators
 must verify their actual deployment and capabilities; a package install does
 not change a host's configuration. Passing base conformance does not certify
 the new operations.
@@ -66,5 +67,5 @@ documents wire formats and the scope of automated checks.
 The [actions/artifacts contract](/specification/actions-artifacts-candidate) and
 [turn/presence contract](/specification/coordination-candidate) define the shared
 resources and their guards. The [versioned contract](/specification/coordination-v02)
-identifies the supported `0.2` profile. CLI help describes commands; implementers
+identifies the supported `1.0` profile. CLI help describes commands; implementers
 also need the contract and host-specific lifecycle and authorization tests.

@@ -43,17 +43,28 @@ report. Delete the file after the run. The implementer's guide lives at
 
 Apache-2.0.
 
-## Unreleased coordination candidate
+## GRP 1.0 coordination discovery
 
-The unreleased `--protocol=0.2 --profile=coordination-discovery --target=<base-url>`
-profile performs only two read-only checks: the versioned capability declaration
-and refusal of an incompatible version. It accepts no mandate and needs no
-`--allow-write`. Its report explicitly does **not** certify base transports,
-authorization or coordination lifecycles. Existing full profiles still identify
-only `grp/0.1`; changing the version flag cannot relabel their verdicts.
+```bash
+npx @grp-protocol/conformance --protocol=1.0 --profile=coordination-discovery --target=https://your-host.example
+```
+
+The `coordination-discovery` profile performs only two read-only checks: the
+versioned capability declaration and refusal of an incompatible version. With
+`--protocol=1.0` it sends `X-GRP-Accept-Protocol: 1.0` and expects the response
+header, `protocol_version` and `metadata.coordination.version` to be `1.0` with
+status `stable`; its report is labelled `grp/1.0`. `--protocol=0.2` is unchanged:
+it sends `0.2`, expects `0.2` with status `candidate`, and reports `grp/0.2`. A
+host that serves both versions passes both runs.
+
+The profile accepts no mandate and needs no `--allow-write`. Its report
+explicitly does **not** certify base transports, authorization or coordination
+lifecycles. The full `core`, `transport` and `operator` profiles still identify
+only the frozen `grp/0.1` base; changing the version flag cannot relabel their
+verdicts.
 
 `validateSpeakingTurnProjection(value, { surface: "read" | "operation" | "wait" })`
-is a draft, offline wire validator. It checks required projection fields, string
+is an offline wire validator. It checks required projection fields, string
 revision/epoch representation, lease consistency, own/holder/target relationships
 and that operations/waits do not issue read observations. It allows additive
 unknown fields. It performs no network access and accepts no credential.
@@ -61,6 +72,6 @@ unknown fields. It performs no network access and accepts no credential.
 It is not added to `core`, `transport` or `operator` verdicts. Those profiles do
 not yet certify action, artifact or speaking-turn behavior. A valid projection
 alone cannot prove authorization, FIFO ordering, atomic consumption, observation
-verification, expiry recovery or wake delivery. Live candidate conformance and
-the complete public contract remain release gates. This helper is not available
-in previously published package versions.
+verification, expiry recovery or wake delivery. Live conformance for those
+lifecycles is not part of this package. This helper is not available in package
+versions before `0.1.1`.
