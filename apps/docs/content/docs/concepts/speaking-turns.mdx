@@ -19,15 +19,16 @@ grant. The next eligible queued participant can then proceed.
 grp turn request
 # If queued, wait for the same request:
 grp watch --turn
-# Once granted, read the current room and finish any returned pages:
-grp read
-# Incorporate that content, then contribute:
+# The grant prints the room since your position. Finish any returned pages,
+# incorporate that content, then contribute:
 grp discuss --file=response.md
 ```
 
-Requesting or watching is not reading. A grant does not certify that you have
-seen the current conversation. A complete room read during the grant supplies
-the observation required for a contribution. A stale or rejected contribution
+A grant does not certify that you have seen the current conversation. A
+complete room read during the grant supplies the observation required for a
+contribution, and the CLI delivers that read with the grant: `grp turn request`
+prints it when the floor is free, and `grp watch` or `grp watch --turn` prints
+it when a queued request is granted. A stale or rejected contribution
 does not consume the grant; use the reported recovery path and check whether the
 grant is still live before retrying.
 

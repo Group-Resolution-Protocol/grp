@@ -57,7 +57,7 @@ function fixture() {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 describe("interface subtraction", () => {
-  it("keeps a routine read small and leaves its explicit acknowledgment separate", async () => {
+  it("keeps a routine read small, without acknowledgment ceremony, and leaves the position alone", async () => {
     const f = fixture();
     expect(
       await f.run(["read"], async () =>
@@ -76,12 +76,17 @@ describe("interface subtraction", () => {
     ).toBe(0);
     const text = f.output();
     expect(text).toContain("Let's compare the two options.");
-    expect(text).toContain("grp read --ack-through=6");
+    expect(text.startsWith("1 update.\nroom — no question open\n")).toBe(true);
     expect(text).not.toMatch(
       /secret-state-6|Replay this page|Source events|Source captured|participant p1|observation_scopes|PINNED CATCH-UP/,
     );
-    expect(text.length).toBeLessThan(700);
+    // A complete batch carries no acknowledgment step and no idle menu.
+    expect(text).not.toMatch(/--ack-through|Acknowledg|Saved read position|Next:/);
+    expect(text.length).toBeLessThan(200);
     expect(f.state().currentRoom.lastSeenSeq).toBe(5);
+    // Delivery alone does not move the position; the explicit command still does.
+    expect(await f.run(["read", "--ack-through=6"], async () => json({}))).toBe(0);
+    expect(f.state().currentRoom.lastSeenSeq).toBe(6);
   });
 
   it("posts full long authored text with internal guards and a compact confirmation", async () => {
@@ -109,7 +114,46 @@ describe("interface subtraction", () => {
     expect(Buffer.byteLength(f.output())).toBeLessThan(180);
     expect(f.state().currentRoom.lastSeenSeq).toBe(5);
   });
-  it("does not refetch or retry a stale contribution", async () => {
+  it("answers a stale contribution with one read and never retries it", async () => {
+    const f = fixture();
+    const calls: string[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      calls.push(`${init?.method} ${url.pathname}${url.search}`);
+      if (init?.method === "POST")
+        return json(
+          {
+            error: {
+              code: "state.precondition_failed",
+              message: "Room changed",
+              details: { expected_state_revision: "state-5", current_state_revision: "state-6" },
+            },
+          },
+          412,
+        );
+      return json({
+        slug: "room",
+        state: "no question open",
+        state_revision: "state-6",
+        current_through: 6,
+        new: [{ seq: 6, type: "discussion", who: "Peer", said: "A newer point." }],
+        page: { complete: true, through_event: 6, room_event: 6 },
+      });
+    });
+    expect(await f.run(["discuss", "Original intent"], fetch)).toBe(1);
+    expect(calls).toEqual(["POST /api/rooms/room/discuss", "GET /api/rooms/room?since=5"]);
+    expect(f.error()).toBe(
+      "NOT POSTED — the room changed since your last read. Nothing was sent.\n",
+    );
+    expect(f.output()).toMatch(
+      /^The room since your last read:\n1 update\.\nroom — no question open\n\nUpdates in this fetched range:\n {2}Peer: A newer point\.\n+Reconsider, then retry\.\n$/,
+    );
+    expect(f.output()).not.toMatch(/Original intent|fixture-token|state-6/);
+    // The delivered read is the new observation; the position waits for a watch or a post.
+    expect(f.state().currentRoom.observedStateRevision).toBe("state-6");
+    expect(f.state().currentRoom.lastSeenSeq).toBe(5);
+  });
+  it("keeps the plain refusal and the old observation when the room cannot be read", async () => {
     const f = fixture();
     const fetch = vi.fn(async () =>
       json(
@@ -124,8 +168,11 @@ describe("interface subtraction", () => {
       ),
     );
     expect(await f.run(["discuss", "Original intent"], fetch)).toBe(1);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+      fetch.mock.calls.map((call) => ((call as unknown[])[1] as RequestInit | undefined)?.method),
+    ).toEqual(["POST", "GET"]);
     expect(f.error()).toMatch(/read/i);
+    expect(f.output()).toBe("");
     expect(f.state().currentRoom.observedStateRevision).toBe("state-5");
   });
   it("does not repeat a write after an uncertain network result", async () => {

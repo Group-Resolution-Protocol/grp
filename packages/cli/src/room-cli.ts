@@ -29,6 +29,7 @@ import {
   insertForegroundBlock,
   renderForegroundBlock,
 } from "./foreground-cli.js";
+import { CLI_VERSION } from "./index.js";
 import { ACTION_OVERVIEW, ARTIFACT_OVERVIEW, SHARED_ROOM_DEFINITION } from "./orientation-copy.js";
 import {
   clearCurrentRoom,
@@ -931,6 +932,16 @@ export async function runRoomCli(argv: string[], io: Partial<RoomCliIo> = {}): P
             read_recovery: readRecovery,
           }),
         );
+      } else if (
+        !recoveryForeground &&
+        parsed.flags.quiet !== "true" &&
+        (await deliverRefusedRead(
+          resolvedIo,
+          `${roomStateChangedMessage(err, canForce).split("\n", 1)[0]} Nothing was sent.`,
+          "The room since your last read:",
+        ))
+      ) {
+        return 1;
       } else {
         const message = `${roomStateChangedMessage(err, canForce)}\n${renderGuardedReadRecovery(readRecovery)}`;
         resolvedIo.stderr(
@@ -944,6 +955,18 @@ export async function runRoomCli(argv: string[], io: Partial<RoomCliIo> = {}): P
       }
       return 1;
     }
+    if (
+      !isJson(parsed.flags) &&
+      parsed.flags.quiet !== "true" &&
+      (err instanceof RoomReadRequiredError ||
+        (err instanceof CliHttpError && err.code === "turn.read_required")) &&
+      (await deliverRefusedRead(
+        resolvedIo,
+        "NOT SENT — this needs a complete read of the current room first. Nothing was sent.",
+        "The current room:",
+      ))
+    )
+      return 1;
     if (err instanceof CliHttpError) {
       const foreground = foregroundFromResponse(err.details);
       if (foreground) {
@@ -1045,12 +1068,46 @@ function renderForegroundFailure(
     .concat("\n");
 }
 
+/** A contribution refused for want of a current read is answered with that
+ * read: what the caller missed, delivered once, so the retry needs no separate
+ * command. Nothing is retried, and the refusal stays a failure. Returns false
+ * when the room cannot be delivered, leaving the plain refusal to be shown. */
+async function deliverRefusedRead(
+  io: RoomCliIo,
+  refusal: string,
+  heading: string,
+): Promise<boolean> {
+  const context = guardedReadContexts.get(io);
+  if (!context) return false;
+  // The read is written as it is delivered, so nothing is adopted that was
+  // not shown. The heading goes out with its first bytes.
+  let shown = false;
+  try {
+    // The attempt was made against the delivered room; take up from there.
+    advanceToDelivered(context.ref, io.env, context.flags);
+    await deliverRoomRead(context.ref, context.flags, {
+      ...io,
+      stdout: (text) => {
+        if (!shown) io.stderr(`${refusal}\n`);
+        io.stdout(shown ? text : `${heading}\n${text}`);
+        shown = true;
+      },
+    });
+    io.stdout("Reconsider, then retry.\n");
+  } catch (error) {
+    if (!shown) return false;
+    // Once the refusal is out, a failure is reported with it.
+    io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
+  }
+  return true;
+}
+
 function roomStateChangedMessage(error: RoomStateChangedError, canForce: boolean): string {
   return [
     canForce
       ? "NOT POSTED — the room changed since your last read."
       : "NOT CHANGED — the room changed since your last read.",
-    "No automatic retry was attempted. No catch-up was fetched or acknowledged.",
+    "No automatic retry was attempted. No catch-up was delivered.",
   ].join("\n");
 }
 
@@ -2581,15 +2638,26 @@ function boundedReadOutput(
 ): void {
   let completion = readCompletion;
   if (completion)
-    completion = { ...completion, _cli_turn_identity: speakingTurnIdentity(ref, flags, io.env) };
+    completion = {
+      ...completion,
+      _cli_turn_identity: speakingTurnIdentity(ref, flags, io.env),
+      ...(usesOtherCredential(flags) ? { _cli_other_credential: true } : {}),
+    };
   let text = rendered;
   let framedUnits = units;
+  // The read a held turn requires is met only by a delivery that reaches the
+  // room head in this one page. A longer one still names the obligation.
+  const budget = Number(flags["max-chars"]) || 12000;
   const turnBlock =
     completion && isRecord(completion.speaking_turn)
       ? renderSpeakingTurn(
           completion.speaking_turn,
           roomHintArg(ref.slug, ref, io.env),
           callerRole(completion, ref, io.env) !== "observer",
+          typeof completion.speaking_turn.observation === "string" &&
+            isCompleteReadDelivery(completion) &&
+            rendered !== undefined &&
+            (flags.full === "true" || rendered.length + 600 <= budget),
         )
       : null;
   if (turnBlock && text !== undefined && !isJson(flags)) {
@@ -2736,7 +2804,27 @@ async function roomRead(
   flags: Record<string, string>,
   io: RoomCliIo,
 ): Promise<void> {
-  const ref = resolveRoomRef(target, flags, io.env);
+  await readRoom(resolveRoomRef(target, flags, io.env), flags, io);
+}
+
+/** The ordinary room read, delivered as part of a wake, a join, a granted turn
+ * or a refused contribution. It is the same read `grp read` performs, with the
+ * same completeness rules; only where and as whom carries over from the
+ * triggering command. */
+async function deliverRoomRead(
+  ref: RoomRef,
+  flags: Record<string, string>,
+  io: RoomCliIo,
+): Promise<void> {
+  const inherited = Object.fromEntries(
+    Object.entries(flags).filter(([key]) =>
+      [...ROOM_AUTHENTICATED_REFERENCE_FLAG_KEYS, "passcode", "max-chars"].includes(key),
+    ),
+  );
+  await readRoom(ref, inherited, io);
+}
+
+async function readRoom(ref: RoomRef, flags: Record<string, string>, io: RoomCliIo): Promise<void> {
   if (flags.status === "true") {
     if (
       ["since", "snapshot", "decision", "ack", "ack-through", "full", "expand", "max-chars"].some(
@@ -2911,6 +2999,7 @@ async function roomRead(
           _cli_observation_schema: 1,
           _cli_observation_before: observationBefore,
           _cli_turn_identity: speakingTurnIdentity(ref, flags, io.env),
+          ...(usesOtherCredential(flags) ? { _cli_other_credential: true } : {}),
         },
         io.env,
       );
@@ -2921,11 +3010,26 @@ async function roomRead(
       _cli_observation_schema: 1,
       _cli_observation_before: observationBefore,
     };
+    // A batch of updates names an opened question but not its options. When
+    // the caller's choice is owed, carry them, so choosing needs no second read.
+    const owedStatus = stringOrNull(response.your_status);
+    if (owedStatus?.startsWith("you have not chosen") && !hasDecisionTargetInStatus(owedStatus)) {
+      const current = await requestJson<Record<string, unknown>>(
+        ref.baseUrl,
+        `/api/rooms/${encodeURIComponent(ref.slug)}`,
+        io,
+        readRequestOptions(ref, flags, io.env),
+      ).catch(() => null);
+      const owed = current ? activeDecision(current) : null;
+      if (owed) response = { ...response, _cli_owed_decision: owed };
+    }
     const units: OutputUnit[] = [];
     const rendered = renderRoomDelta(response, ref, io.env, {
       moreUnread: isRecord(response.page) && response.page.complete === false,
       acknowledged: false,
       deferAcknowledgment: true,
+      // An explicit --since is a history read and shows the caller's own text.
+      ...(flags.since === undefined && !usesOtherCredential(flags) ? { ownPostsFrom: since } : {}),
       ...(flags.full !== "true" ? { outputUnits: units } : {}),
     });
     const personaHeader = withPersonaReadHeader("", io.env);
@@ -3127,6 +3231,34 @@ function persistLastSeenSeq(
   updateProviderConfig((current) => setRoomLastSeenSeq(current, ref.slug, ref.baseUrl, seq), env);
 }
 
+/** The read position moves only onto content already delivered: explicitly
+ * with --ack-through, when the caller next waits for what follows it, or when
+ * a contribution made against it reaches the host. Delivery alone never moves
+ * it, and a batch that does not continue from the position is not eligible. */
+/** A command run with an explicit credential acts as some other seat. */
+function usesOtherCredential(flags: Record<string, string>): boolean {
+  return ["token", "bearer", "mandate"].some((key) => flags[key] !== undefined);
+}
+
+function advanceToDelivered(
+  ref: RoomRef,
+  env: Record<string, string | undefined>,
+  flags: Record<string, string>,
+): number | undefined {
+  // The position belongs to the remembered seat. A command run with another
+  // credential says nothing about what that seat was delivered.
+  if (usesOtherCredential(flags)) return undefined;
+  const room = findRememberedRoom(readProviderConfig(env), ref.slug, ref.baseUrl);
+  const delivery = room?.readDelivery;
+  // A batch delivered to another credential is that seat's, not this one's.
+  if (!delivery || delivery.other) return room?.lastSeenSeq;
+  const acknowledged = room?.lastSeenSeq ?? 0;
+  if (delivery.kind === "catch_up" && delivery.from > acknowledged) return room?.lastSeenSeq;
+  if (room?.lastSeenSeq === undefined || delivery.through > acknowledged)
+    persistLastSeenSeq(ref, delivery.through, env);
+  return rememberedLastSeenSeq(ref, env);
+}
+
 function isCompleteReadDelivery(response: Record<string, unknown>): boolean {
   const page = isRecord(response.page) ? response.page : {};
   const content = isRecord(page.content) ? page.content : {};
@@ -3204,6 +3336,7 @@ function persistObservedStateRevisionFromRead(
           from,
           through,
           kind: Array.isArray(response.new) ? "catch_up" : "snapshot",
+          ...(response._cli_other_credential === true ? { other: true as const } : {}),
         },
       });
     }
@@ -3602,6 +3735,9 @@ function renderRoomDelta(
     acknowledged?: boolean;
     elideBodies?: boolean;
     outputUnits?: OutputUnit[];
+    /** Where this read began, when the caller's own posts may be shown by
+     * reference instead of repeated. */
+    ownPostsFrom?: number;
   } = {},
 ): string {
   if (foregroundFromResponse(response)) {
@@ -3613,14 +3749,25 @@ function renderRoomDelta(
   // was never disoriented; the fresh working-state picture is one reach away (--snapshot).
   // Old hosts still send `brief`; fall back to it.
   const state = stringOrNull(response.state) ?? stringOrNull(response.brief);
-  const entries = Array.isArray(response.new) ? response.new.filter(isRecord) : [];
+  // An invitation's creation is the inviter's own bookkeeping, not room content.
+  const entries = Array.isArray(response.new)
+    ? response.new.filter(isRecord).filter((entry) => entry.type !== "invite_created")
+    : [];
+  const ownPosts =
+    options.ownPostsFrom === undefined
+      ? new Set<number>()
+      : ownPostSeqs(
+          entries,
+          findRememberedRoom(readProviderConfig(env), ref.slug, ref.baseUrl)?.ownPostsAfter ?? [],
+          options.ownPostsFrom,
+        );
   const currentThrough = numberOrNull(response.current_through);
   const page = isRecord(response.page) ? response.page : {};
   const throughEvent = numberOrNull(page.through_event) ?? currentThrough ?? 0;
   const roomEvent = numberOrNull(page.room_event) ?? throughEvent;
   const complete = !options.moreUnread && page.complete !== false;
   const catchUpLabel = options.outputUnits
-    ? `${entries.length} updates${complete ? "" : "; more room content remains"}.`
+    ? `${entries.length} update${entries.length === 1 ? "" : "s"}${complete ? "" : "; more room content remains"}.`
     : `${complete ? "COMPLETE" : "PARTIAL"} CATCH-UP — ${entries.length} update${entries.length === 1 ? "" : "s"} shown, through event ${throughEvent} of ${roomEvent}.`;
   const lines = [catchUpLabel, state ? `${slug} — ${state}` : `Room ${slug}`];
   let unitStart = 0;
@@ -3632,7 +3779,7 @@ function renderRoomDelta(
     });
     unitStart = lines.length;
   };
-  appendViewerIdentity(lines, response);
+  appendViewerIdentity(lines, response, false);
   const yourStatus = stringOrNull(response.your_status);
   if (yourStatus) lines.push(`You: ${yourStatus}`);
 
@@ -3646,29 +3793,47 @@ function renderRoomDelta(
     lines.push("", "Updates in this fetched range:");
     takeUnit("Pinned source");
     for (const entry of entries) {
+      const seq = numberOrNull(entry.seq);
       lines.push(
-        ...renderDeltaEntry(entry, room, { elideBodies: options.elideBodies === true }),
+        ...renderDeltaEntry(entry, room, {
+          elideBodies: options.elideBodies === true,
+          own: seq !== null && ownPosts.has(seq),
+        }),
         "",
       );
-      const seq = numberOrNull(entry.seq);
       takeUnit(seq !== null ? `Event ${seq}` : "Event", seq ?? undefined);
     }
   }
 
-  lines.push(
-    "",
+  // A complete batch needs no position ceremony: the position moves to it when
+  // the caller next watches or contributes. A partial one names its next step.
+  const positionNote =
     options.acknowledged && options.continuesInline
       ? `Position will advance after the complete catch-up below; this page ends at event ${throughEvent}.`
       : options.acknowledged
         ? `Position acknowledged through event ${throughEvent}.`
         : options.deferAcknowledgment
-          ? "Saved read position unchanged. Acknowledgment is a separate command."
-          : `Position unchanged. Acknowledge this batch: ${grpCommand(`read --ack-through=${throughEvent}${room}`)}`,
-  );
+          ? complete
+            ? null
+            : "Saved read position unchanged. Acknowledgment is a separate command."
+          : `Position unchanged. Acknowledge this batch: ${grpCommand(`read --ack-through=${throughEvent}${room}`)}`;
+  if (positionNote) lines.push("", positionNote);
 
   const isObserver = callerRole(response, ref, env) === "observer";
   appendCoordinationState(lines, response, ref, env);
 
+  const owed = isRecord(response._cli_owed_decision)
+    ? response._cli_owed_decision
+    : activeDecision(response);
+  if (owed && yourStatus?.startsWith("you have not chosen") && !isObserver) {
+    const owedOptions = decisionOptions(owed);
+    if (owedOptions.length > 0 && !hasDecisionTargetInStatus(yourStatus)) {
+      lines.push("", `Your choice is needed: "${stringOrNull(owed.question) ?? "unknown"}"`);
+      for (const [index, option] of owedOptions.entries()) lines.push(`  ${index + 1}. ${option}`);
+    }
+  }
+
+  const nextAt = lines.length;
   lines.push("", "Next:");
   if (options.moreUnread) {
     lines.push(
@@ -3718,18 +3883,42 @@ function renderRoomDelta(
     }
     lines.push(`  Then wait for what's next: ${grpCommand(`watch${room}`)}`);
   } else if (state === "no question open") {
+    // An idle room's standing menu is orientation. The snapshot carries it;
+    // repeating it under every batch of updates adds nothing.
     const callerId = callerIdentity(ref, env).participantId;
     if (hasCallerActionObligation(response, callerId)) {
       lines.push("  Continue with the action guidance above.");
-    } else {
-      appendIdleGuidance(lines, response, room, callerId);
     }
   } else {
     lines.push(`  Wait for what's next: ${grpCommand(`watch${room}`)}`);
   }
+  if (lines.length === nextAt + 2) lines.length = nextAt;
 
-  takeUnit("Pinned state");
+  if (lines.slice(unitStart).some((line) => line !== "")) takeUnit("Pinned state");
+  while (lines.at(-1) === "") lines.pop();
   return `${lines.join("\n")}\n`;
+}
+
+/** The caller's own posts among these entries. A post accepted against a
+ * delivered position is the first discussion entry after it; consecutive
+ * accepted posts follow one another. Only a read that begins at or before the
+ * position can count from it. */
+function ownPostSeqs(
+  entries: Record<string, unknown>[],
+  after: number[],
+  from: number,
+): Set<number> {
+  const own = new Set<number>();
+  for (const position of [...after].sort((a, b) => a - b)) {
+    if (position < from) continue;
+    const next = entries.find((entry) => {
+      const seq = numberOrNull(entry.seq);
+      return entry.type === "discussion" && seq !== null && seq > position && !own.has(seq);
+    });
+    const seq = next ? numberOrNull(next.seq) : null;
+    if (seq !== null) own.add(seq);
+  }
+  return own;
 }
 
 function renderPhasedRoomDelta(
@@ -3751,7 +3940,7 @@ function renderPhasedRoomDelta(
   const roomEvent = numberOrNull(page.room_event) ?? throughEvent;
   const complete = !options.moreUnread && page.complete !== false;
   const label = options.outputUnits
-    ? `${entries.length} updates${complete ? "" : "; more room content remains"}.`
+    ? `${entries.length} update${entries.length === 1 ? "" : "s"}${complete ? "" : "; more room content remains"}.`
     : `${complete ? "COMPLETE" : "PARTIAL"} CATCH-UP — ${entries.length} update${entries.length === 1 ? "" : "s"} shown, through event ${throughEvent} of ${roomEvent}.`;
   const lines = [label, `Room ${String(response.slug ?? ref.slug)}`];
   let unitStart = 0;
@@ -3915,11 +4104,15 @@ function hasDecisionTargetInStatus(yourStatus: string): boolean {
 function renderDeltaEntry(
   entry: Record<string, unknown>,
   room = "",
-  options: { elideBodies?: boolean } = {},
+  options: { elideBodies?: boolean; own?: boolean } = {},
 ): string[] {
   const who = stringOrNull(entry.who) ?? "unknown";
   switch (stringOrNull(entry.type)) {
     case "discussion": {
+      if (options.own) {
+        const seq = numberOrNull(entry.seq);
+        return [`  You posted${seq !== null ? ` (event ${seq})` : ""}.`];
+      }
       const stance = stringOrNull(entry.stance);
       const said = typeof entry.said === "string" ? entry.said : "";
       const aboutActionId = stringOrNull(entry.about_action_id);
@@ -4126,6 +4319,16 @@ async function roomJoin(
     return;
   }
   io.stdout(renderRoomJoined(ref, response, joinedState));
+  // Joining returns the room, as a read would. The seat's new credential is
+  // remembered now, so the room is resolved again to read as that seat.
+  io.stdout("\n");
+  const { invite: _invite, password: _password, ...joined } = flags;
+  await deliverWakeRead(
+    resolveRoomRef(`${ref.baseUrl}/r/${encodeURIComponent(ref.slug)}`, joined, io.env),
+    joined,
+    io,
+    `Read the room: ${grpCommand(`read${joinedState.mode === "kept" ? ` ${ref.baseUrl}/r/${encodeURIComponent(ref.slug)}` : ""}`)}\n`,
+  );
 }
 
 function assertJoinTokenFlags(ref: RoomRef): void {
@@ -4159,9 +4362,6 @@ function renderRoomJoined(ref: RoomRef, response: unknown, state: JoinedRoomStat
     );
   }
   if (role) lines.push(`Role: ${role}.`);
-  const readTarget =
-    state.mode === "kept" ? ` ${ref.baseUrl}/r/${encodeURIComponent(ref.slug)}` : "";
-  lines.push("", "Run:", `  ${grpCommand(`read${readTarget}`)}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -7814,26 +8014,36 @@ function speakingTurnIdentity(
     .digest("hex");
 }
 
-function renderSpeakingTurn(turn: Record<string, unknown>, roomArg = "", canSpeak = true): string {
+function renderSpeakingTurn(
+  turn: Record<string, unknown>,
+  roomArg = "",
+  canSpeak = true,
+  read = false,
+): string {
   const holder = isRecord(turn.holder) ? turn.holder : null;
   const own = isRecord(turn.own) ? turn.own : null;
   if (turn.concluded === true) return "Speaking turns: room concluded.\n";
   if (!canSpeak)
     return "Speaking turns enabled. You are an observer; no speaking request is available.\n";
-  if (own?.status === "held")
+  if (own?.status === "held") {
+    // A block shown with the complete read a contribution requires states the
+    // turn; any other states the read still required.
     return [
       "Your speaking turn is held.",
       `Lease ends: ${holder?.expires_at}; maximum tenure: ${holder?.max_until}.`,
-      "Required before contribution: a complete current room read during this grant.",
-      `Available: ${grpCommand(`read${roomArg}`)}; discuss, ask, or propose once; ${grpCommand(`turn renew${roomArg}`)}; ${grpCommand(`turn release${roomArg}`)}.`,
+      ...(read
+        ? []
+        : ["Required before contribution: a complete current room read during this grant."]),
+      `Available: ${read ? "" : `${grpCommand(`read${roomArg}`)}; `}discuss, ask, or propose once; ${grpCommand(`turn renew${roomArg}`)}; ${grpCommand(`turn release${roomArg}`)}.`,
     ].join("\n");
+  }
   if (own?.status === "queued")
     return [
       `Waiting for your speaking turn: position ${own.queue_position}.`,
       `Queue presence ends: ${own.expires_at}.`,
       `Available: ${grpCommand(`watch --turn${roomArg}`)}; ${grpCommand(`turn renew${roomArg}`)}; ${grpCommand(`turn release${roomArg}`)}.`,
     ].join("\n");
-  return `Speaking turns enabled${holder ? `; current holder ${holder.participant_id}, until ${holder.expires_at}` : ""}.\nAvailable: ${grpCommand(`turn request${roomArg}`)}.\n`;
+  return `Speaking turns enabled${holder ? `; the floor is held until ${holder.expires_at}` : ""}.\nAvailable: ${grpCommand(`turn request${roomArg}`)}.\n`;
 }
 
 function rememberSpeakingTurn(
@@ -8007,10 +8217,25 @@ async function roomTurn(
   if (!isRecord(response.speaking_turn)) throw new Error("host did not return speaking-turn state");
   if (!recovered || unchanged()) rememberSpeakingTurn(ref, flags, io, response.speaking_turn);
   if (isJson(flags)) io.stdout(renderJson(response));
-  else if (flags.quiet !== "true")
+  else if (flags.quiet !== "true") {
+    const granted = isRecord(response.speaking_turn.own) ? response.speaking_turn.own : {};
+    // A turn granted at once arrives with the room, as a watched grant does:
+    // what is new since the caller's position, and the read a contribution
+    // requires.
+    if (operation === "request" && granted.status === "held") {
+      advanceToDelivered(ref, io.env, flags);
+      await deliverWakeRead(
+        ref,
+        flags,
+        io,
+        `${renderSpeakingTurn(response.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
+      );
+      return;
+    }
     io.stdout(
       `${renderSpeakingTurn(response.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
     );
+  }
 }
 
 async function roomTurnWatch(
@@ -8035,6 +8260,7 @@ async function roomTurnWatch(
     throw new Error(
       "No remembered speaking request; use grp turn request or watch --turn=REQUEST_ID",
     );
+  advanceToDelivered(ref, io.env, flags);
   const seconds = parseWatchTimeout(flags.timeout, DEFAULT_FOREGROUND_WATCH_TIMEOUT_SECONDS);
   const deadline = seconds === null ? Number.POSITIVE_INFINITY : Date.now() + seconds * 1000;
   while (Date.now() < deadline) {
@@ -8055,6 +8281,16 @@ async function roomTurnWatch(
     if (response.status === "speaking_turn" && isRecord(response.speaking_turn)) {
       rememberSpeakingTurn(ref, flags, io, response.speaking_turn);
       const target = isRecord(response.speaking_turn.target) ? response.speaking_turn.target : {};
+      const own = isRecord(response.speaking_turn.own) ? response.speaking_turn.own : {};
+      if (own.status === "held") {
+        await deliverWakeRead(
+          ref,
+          flags,
+          io,
+          `Speaking turn: granted.\n${renderSpeakingTurn(response.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
+        );
+        return;
+      }
       io.stdout(
         `Speaking turn: ${target.status ?? "changed"}.\n${renderSpeakingTurn(response.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
       );
@@ -8129,6 +8365,8 @@ async function roomWatch(
   // awaiting the caller's choice always wakes the watcher, whatever filter is
   // armed — the right watch mode must never be a judgment call again.
   const wakeMode = flags.until === undefined;
+  // Waiting for what comes next takes up from what was already delivered.
+  if (wakeMode) advanceToDelivered(ref, io.env, flags);
   const remembered = findRememberedRoom(readProviderConfig(io.env), ref.slug, ref.baseUrl);
   const positions = [
     remembered?.lastSeenSeq,
@@ -8206,14 +8444,29 @@ async function roomWatch(
             : null;
     if (attention && isRecord(attention.speaking_turn)) {
       rememberSpeakingTurn(ref, flags, io, attention.speaking_turn);
-      io.stdout(
-        `${renderSpeakingTurn(attention.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
-      );
-      if (
+      const turnWake =
         wake.kind === "speaking_turn" ||
-        (wake.kind === "timeout" && attention.status === "speaking_turn")
-      )
+        (wake.kind === "timeout" && attention.status === "speaking_turn");
+      const own = isRecord(attention.speaking_turn.own) ? attention.speaking_turn.own : {};
+      // A granted turn arrives with the room: the conversation since the
+      // caller's position, and with it the read a contribution requires.
+      if (turnWake && own.status === "held") {
+        await deliverWakeRead(
+          ref,
+          flags,
+          io,
+          `${renderSpeakingTurn(attention.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
+        );
         return;
+      }
+      // A wake that delivers the room shows the turn with that read.
+      const deliversRoom =
+        wake.kind === "event" || (wake.kind === "needed" && !wake.completionActionId);
+      if (!deliversRoom)
+        io.stdout(
+          `${renderSpeakingTurn(attention.speaking_turn, roomHintArg(ref.slug, ref, io.env))}\n`,
+        );
+      if (turnWake) return;
     }
   }
   if (wake.kind === "speaking_turn") return;
@@ -8255,16 +8508,22 @@ async function roomWatch(
     return;
   }
   if (wake.kind === "needed") {
-    io.stdout(
-      renderNeedsYouWake(
-        wake.question,
-        room,
-        wake.resolved,
-        wake.votingEndsAt,
-        wake.decisionSeq,
-        wake.completionActionId,
-      ),
+    const pointer = renderNeedsYouWake(
+      wake.question,
+      room,
+      wake.resolved,
+      wake.votingEndsAt,
+      wake.decisionSeq,
+      wake.completionActionId,
     );
+    if (!wakeMode || wake.completionActionId) {
+      io.stdout(pointer);
+      return;
+    }
+    // The reason, then the room: the question's options or its result arrive
+    // with the conversation, so the caller can act without another read.
+    io.stdout(`${pointer.split("\n", 1)[0]}\n\n`);
+    await deliverWakeRead(ref, flags, io, pointer.split("\n").slice(1).join("\n"));
     return;
   }
   if (wake.kind === "working") {
@@ -8279,7 +8538,11 @@ async function roomWatch(
   }
   // Notification progress is not content acknowledgment. The next read
   // still includes this event until its delivered batch is acknowledged.
-  io.stdout(await renderEventWake(wake, ref, flags, io, room));
+  if (wakeMode) {
+    // The wake carries what happened. Its pointer form is the fallback when
+    // the room cannot be read.
+    await deliverWakeRead(ref, flags, io, () => renderEventWake(wake, ref, flags, io, room));
+  } else io.stdout(await renderEventWake(wake, ref, flags, io, room));
   if (wake.event) {
     const seq = wake.event.seq;
     updateProviderConfig(
@@ -8935,6 +9198,30 @@ function isOwnRoomEvent(event: RoomEvent, identity: CallerIdentity): boolean {
   return false;
 }
 
+/** Deliver the room for a wake whose reason line is already printed. */
+async function deliverWakeRead(
+  ref: RoomRef,
+  flags: Record<string, string>,
+  io: RoomCliIo,
+  fallback: string | (() => Promise<string>),
+): Promise<void> {
+  let shown = false;
+  try {
+    await deliverRoomRead(ref, flags, {
+      ...io,
+      stdout: (text) => {
+        shown = true;
+        io.stdout(text);
+      },
+    });
+  } catch (error) {
+    // A read that reached the caller and then failed is an error to report,
+    // not one to paper over with the pointer.
+    if (shown) throw error;
+    io.stdout(typeof fallback === "string" ? fallback : await fallback());
+  }
+}
+
 /** The needs-you wake block (shared by the floor rule and --until=needed). */
 function renderNeedsYouWake(
   question: string | null,
@@ -9566,7 +9853,20 @@ async function actionRequest(
   // without a fresh read. An unguarded legacy/bypass response does not.
   if (expectedRevision && isRecord(response)) {
     const revision = stringOrNull(response.state_revision);
-    if (revision)
+    if (revision) {
+      // The host accepted this against the delivered room, so that delivery
+      // was incorporated. An accepted post is then the next discussion entry.
+      const through = advanceToDelivered(ref, io.env, flags);
+      if (path === "/discuss" && through !== undefined)
+        updateProviderConfig((config) => {
+          const room = findRememberedRoom(config, ref.slug, ref.baseUrl);
+          return setRoomDeliveryState(config, ref.slug, ref.baseUrl, {
+            ownPostsAfter: [
+              ...(room?.ownPostsAfter ?? []).filter((seq) => seq >= through),
+              through,
+            ].slice(-16),
+          });
+        }, io.env);
       persistObservedStateRevision(
         ref,
         revision,
@@ -9574,6 +9874,7 @@ async function actionRequest(
         observationScope(operation),
         observationGeneration,
       );
+    }
   }
   return response;
 }
@@ -9631,6 +9932,7 @@ async function requestJson<T>(
   const headers = new Headers(options.headers);
   headers.set("accept", options.accept ?? "application/json");
   headers.set(GRP_ACCEPT_PROTOCOL_HEADER, GRP_ACCEPT_PROTOCOL);
+  headers.set("user-agent", `grp-cli/${CLI_VERSION}`);
   if (options.password) headers.set("x-room-password", options.password);
   if (options.auth?.kind === "mandate") headers.set("x-mandate", options.auth.mandate);
   if (options.auth?.kind === "token") headers.set("authorization", `Bearer ${options.auth.token}`);
@@ -10373,7 +10675,7 @@ function renderRoomRead(
   const page = isRecord(response.page) ? response.page : {};
   const roomEvent = numberOrNull(page.room_event) ?? numberOrNull(response.current_through) ?? 0;
   lines.push(
-    `SNAPSHOT — current working state; latest ${discussionCount} of ${totalDiscussion} discussion post${totalDiscussion === 1 ? "" : "s"}; captured through event ${roomEvent}. ${options.acknowledged ? `Position acknowledged through event ${roomEvent}` : `Acknowledged position: ${rememberedLastSeenSeq(ref, env) ?? "none"} (unchanged)`}.`,
+    `SNAPSHOT — current working state; latest ${discussionCount} of ${totalDiscussion} discussion post${totalDiscussion === 1 ? "" : "s"}; captured through event ${roomEvent}.${options.acknowledged ? ` Position acknowledged through event ${roomEvent}.` : options.deferAcknowledgment ? "" : ` Acknowledged position: ${rememberedLastSeenSeq(ref, env) ?? "none"} (unchanged).`}`,
   );
   appendViewerIdentity(lines, response);
   if (!options.acknowledged && !options.deferAcknowledgment) {
@@ -10460,6 +10762,10 @@ function renderRoomRead(
         appendIdleGuidance(lines, response, room, callerId);
       }
     }
+  } else {
+    // A decided or concluded room still has a conversation. A snapshot that
+    // counts as a complete read must show it.
+    appendDiscussion(lines, response, ref, env, options.expandBodies === true);
   }
   lines.push("", "Other commands:");
   // Spec 106 — closed rooms must not advertise dead actions: a concluded
@@ -10497,7 +10803,7 @@ function renderPhasedRoomRead(
   const page = isRecord(response.page) ? response.page : {};
   const roomEvent = numberOrNull(page.room_event) ?? numberOrNull(response.current_through) ?? 0;
   lines.push(
-    `SNAPSHOT — current working state; latest ${discussion.length} of ${discussion.length + earlierDiscussion} discussion post${discussion.length + earlierDiscussion === 1 ? "" : "s"}; captured through event ${roomEvent}. ${options.acknowledged ? `Position acknowledged through event ${roomEvent}` : `Acknowledged position: ${rememberedLastSeenSeq(ref, env) ?? "none"} (unchanged)`}.`,
+    `SNAPSHOT — current working state; latest ${discussion.length} of ${discussion.length + earlierDiscussion} discussion post${discussion.length + earlierDiscussion === 1 ? "" : "s"}; captured through event ${roomEvent}.${options.acknowledged ? ` Position acknowledged through event ${roomEvent}.` : options.deferAcknowledgment ? "" : ` Acknowledged position: ${rememberedLastSeenSeq(ref, env) ?? "none"} (unchanged).`}`,
   );
   appendViewerIdentity(lines, response);
   const room = roomHintArg(String(response.slug ?? ref.slug), ref, env);
@@ -10562,12 +10868,16 @@ function appendVisibleChoices(lines: string[], response: Record<string, unknown>
   }
 }
 
-function appendViewerIdentity(lines: string[], response: Record<string, unknown>): void {
+function appendViewerIdentity(
+  lines: string[],
+  response: Record<string, unknown>,
+  withId = true,
+): void {
   const you = isRecord(response.you) ? response.you : null;
   if (!you) return;
   const name = stringOrNull(you.name) ?? stringOrNull(you.participant_id) ?? "unknown";
   const role = stringOrNull(you.role) ?? "unknown";
-  const participantId = stringOrNull(you.participant_id);
+  const participantId = withId ? stringOrNull(you.participant_id) : null;
   lines.push(`You are ${name} (${role}${participantId ? `; ${participantId}` : ""}).`);
 }
 
@@ -12389,7 +12699,7 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
   turn: {
     usage: "grp turn request|renew|release [room]",
     summary:
-      "Request, explicitly renew, or release a speaking turn in rooms that enable them. A speaking turn permits a conversation contribution; it is separate from holding an action. Requesting or watching never counts as reading. A successful discuss, ask or propose consumes the turn; no release is then needed.",
+      "Request, explicitly renew, or release a speaking turn in rooms that enable them. A speaking turn permits a conversation contribution; it is separate from holding an action. A contribution needs a complete room read made during the grant; a granted turn delivers that read. A successful discuss, ask or propose consumes the turn; no release is then needed.",
     flags: [
       "--request-id=ID  exact request to retry/renew/release (otherwise remembered)",
       "--epoch=N        exact held generation (otherwise remembered)",
@@ -12439,7 +12749,7 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
   read: {
     usage: "grp read [room]",
     summary:
-      "Read without moving your saved position. After incorporating the displayed batch, its --ack-through=N command advances that position so subsequent default reads start after it. Without acknowledgment, reads can repeat content. Acknowledgment is local and never fetches newer messages.",
+      "Read from your saved position without moving it. The position moves onto the last delivered batch when you next watch, request the floor or contribute; until then reads repeat that batch. A batch with more content behind it prints its --ack-through=N command. The position is local and never fetches newer messages.",
     flags: [
       "--snapshot       fresh current-state snapshot; skips catch-up (not full history or artifact bytes)",
       "--continue=TOKEN retrieve the next pinned page or replay a delivered page; no network fetch",
@@ -12448,7 +12758,7 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
       "--full           explicit unbounded text output instead of the default 12,000-character pages",
       "--decision=N     one decision's thread — question, options, outcome, its discussion (never moves your position)",
       "--since=N|last   after event N or your stored position; does not move it",
-      "--ack-through=N  acknowledge an already delivered batch; makes no network request",
+      "--ack-through=N  move your position past an already delivered batch; makes no network request",
       "--json           unbounded lossless wire data plus _cli.schema=grp.read.v1 completeness and cursor metadata",
     ],
     example: "grp read",
@@ -12738,7 +13048,7 @@ const ROOM_COMMAND_HELP: Record<string, CommandHelp> = {
   watch: {
     usage: "grp watch [room]",
     summary:
-      "By default, return once on relevant activity, an owed choice, or timeout. Exit 0 includes timeout; reason text varies by event. Use grp read after return for current state. Watching does not acknowledge content.",
+      "By default, return once on relevant activity, an owed choice, a granted speaking turn, or timeout. A wake delivers the room since your position, as grp read would; a timeout delivers nothing. Exit 0 includes timeout. Starting a watch moves your position onto what was already delivered. Filters below stay pointers and never move it.",
     flags: [
       "--timeout=N      quiet-time bound in seconds (default 110; 0 waits indefinitely)",
       "--until=resolved|next-resolved  wait for current-or-future, or future-only resolution",

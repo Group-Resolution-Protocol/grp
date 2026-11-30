@@ -434,14 +434,21 @@ describe("optional speaking turns", () => {
       const f = fixture();
       await f.run(["turn", "request"], async () => json({ speaking_turn: turn() }));
       const fetch = vi.fn(async (input, init) => {
+        // A request granted at once is followed by the read of the same room.
+        if (init?.method === "GET") {
+          expect(new URL(String(input)).pathname).toBe("/api/rooms/room");
+          return json(read());
+        }
         expect(new URL(String(input)).pathname).toBe("/api/rooms/room/turns");
         expect(JSON.parse(String(init?.body)).operation).toBe(verb);
         return json({ speaking_turn: turn() });
       });
+      const calls = verb === "request" ? 2 : 1;
       expect(await f.run(["turn", verb, "room"], fetch)).toBe(0);
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(calls);
+      expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
       expect(await f.run(["turn", verb, "room", "extra"], fetch)).toBe(1);
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(calls);
     });
   }
   for (const owed of [false, true])
@@ -454,18 +461,33 @@ describe("optional speaking turns", () => {
             speaking_turn: turn(),
           }
         : { status: "speaking_turn", speaking_turn: turn() };
+      const reads: string[] = [];
       const fetch = vi.fn(async (input, init) => {
-        if (new URL(String(input)).pathname.endsWith("/next-action")) return json(response);
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/next-action")) return json(response);
+        if (url.pathname === "/api/rooms/room" && init?.method === "GET") {
+          reads.push(url.search);
+          return json(read());
+        }
         return new Promise<Response>((_resolve, reject) =>
           init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
         );
       });
       expect(await f.run(["watch", "--timeout=1"], fetch)).toBe(0);
-      expect(f.output.join("")).toContain("Your speaking turn");
-      expect(f.state().speakingTurn.observation).toBeUndefined();
+      const out = f.output.join("");
+      // The grant arrives with the room: one read, whose turn block states the
+      // turn without asking for a read that has just been delivered.
+      expect(reads).toEqual(["?since=5"]);
+      expect(out.match(/Your speaking turn is held\./g)).toHaveLength(1);
+      expect(out).toContain("Peer: Complete current contribution");
+      expect(out).not.toContain("Required before contribution");
+      expect(out).not.toMatch(/Available: grp read/);
+      // The read made during the grant, not the wake, supplies the observation.
+      expect(f.state().speakingTurn.observation).toBe(proof);
+      expect(f.state().observations.conversation).toBe("6");
       expect(f.state().lastSeenSeq).toBe(5);
-      expect(f.state().observations.conversation).toBe("5");
-      if (owed) expect(f.output.join("")).toContain("Route?");
+      expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+      if (owed) expect(out).toContain("Route?");
     });
   it("inbox carries a held turn alongside an owed vote without consuming either", async () => {
     const f = fixture();
@@ -532,20 +554,44 @@ describe("optional speaking turns", () => {
   it("keeps the room positional after bare --turn", () => {
     expect(parseRoomArgs(["watch", "--turn", "room"]).positionals).toEqual(["watch", "room"]);
   });
-  it("requests explicitly without reading, posting, or adopting an observation", async () => {
+  it("a request granted at once delivers the room and adopts only the read's observation", async () => {
     const f = fixture();
-    const fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+    const calls: string[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      calls.push(`${init?.method} ${url.pathname}${url.search}`);
+      if (init?.method === "GET") return json(read());
       const body = JSON.parse(String(init?.body));
       expect(body.operation).toBe("request");
       expect(body.request_id).toMatch(/^\d{13}_[a-f0-9-]{36}$/);
       return json({ speaking_turn: { ...turn(), observation: "must-not-adopt" } });
     });
     expect(await f.run(["turn", "request"], fetch)).toBe(0);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    // One request, one read; nothing is posted to the conversation.
+    expect(calls).toEqual(["POST /api/rooms/room/turns", "GET /api/rooms/room?since=5"]);
     expect(f.state().speakingTurn).toMatchObject({ requestId: id, epoch: "1" });
+    expect(f.state().speakingTurn.observation).toBe(proof);
+    expect(JSON.stringify(f.state())).not.toContain("must-not-adopt");
+    expect(f.state().observations.conversation).toBe("6");
+    expect(f.state().lastSeenSeq).toBe(5);
+    const out = f.output.join("");
+    expect(out.match(/Your speaking turn is held\./g)).toHaveLength(1);
+    expect(out).toContain("Peer: Complete current contribution");
+    expect(out).not.toMatch(/Required before contribution|complete current room read|grp read/);
+  });
+  it("a queued request prints its block without reading or adopting an observation", async () => {
+    const f = fixture();
+    const fetch = vi.fn(async () =>
+      json({ speaking_turn: { ...turn(false), observation: "must-not-adopt" } }),
+    );
+    expect(await f.run(["turn", "request"], fetch)).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(f.state().speakingTurn).toMatchObject({ requestId: id });
     expect(f.state().speakingTurn.observation).toBeUndefined();
     expect(f.state().observations.conversation).toBe("5");
-    expect(f.output.join("")).toContain("complete current room read");
+    expect(f.state().lastSeenSeq).toBe(5);
+    expect(f.output.join("")).toContain("Waiting for your speaking turn: position 1.");
+    expect(f.output.join("")).toContain("grp watch --turn");
   });
   it("carries the exact grant observation only after complete delivery and clears consumed authority", async () => {
     const f = fixture();
@@ -602,26 +648,42 @@ describe("optional speaking turns", () => {
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(ids[1]);
   });
-  it("watches the exact request, ignores timeouts, and does not certify the grant", async () => {
+  it("watches the exact request, ignores timeouts, and delivers the room with the grant", async () => {
     const f = fixture();
     await f.run(["turn", "request"], async () => json({ speaking_turn: turn(false) }));
     let calls = 0;
+    const reads: string[] = [];
     expect(
-      await f.run(["watch", "--turn", "--timeout=2"], async (input) => {
-        expect(new URL(String(input)).searchParams.get("turn_request")).toBe(id);
+      await f.run(["watch", "--turn", "--timeout=2"], async (input, init) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/api/rooms/room") {
+          expect(init?.method).toBe("GET");
+          reads.push(url.search);
+          return json(read());
+        }
+        expect(url.searchParams.get("turn_request")).toBe(id);
         calls++;
         return calls === 1
           ? json({ status: "timeout" })
           : json({
               status: "speaking_turn",
-              speaking_turn: { ...turn(), target: { request_id: id, status: "granted" } },
+              speaking_turn: {
+                ...turn(),
+                target: { request_id: id, status: "granted" },
+                observation: "must-not-adopt",
+              },
             });
       }),
     ).toBe(0);
     expect(calls).toBe(2);
-    expect(f.state().speakingTurn.observation).toBeUndefined();
+    expect(reads).toEqual(["?since=5"]);
+    // The wake itself certifies nothing; the read delivered with it does.
+    expect(f.state().speakingTurn.observation).toBe(proof);
     expect(f.state().lastSeenSeq).toBe(5);
-    expect(f.output.join("")).toContain("granted");
+    const out = f.output.join("");
+    expect(out.match(/Your speaking turn is held\./g)).toHaveLength(1);
+    expect(out).toContain("Peer: Complete current contribution");
+    expect(out).not.toMatch(/Required before contribution|Available: grp read/);
   });
   it("uses explicit renewal with request and epoch, without sliding the observation", async () => {
     const f = fixture();
@@ -641,11 +703,45 @@ describe("optional speaking turns", () => {
   it("does not silently retry a rejected contribution or reacquire a turn", async () => {
     const f = fixture();
     await f.run(["read"], async () => json(read()));
+    const calls: string[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      calls.push(`${init?.method} ${url.pathname}${url.search}`);
+      return init?.method === "POST"
+        ? json({ error: { code: "turn.read_required", message: "Read current context" } }, 409)
+        : json({
+            ...read(),
+            state_revision: "7",
+            current_through: 7,
+            new: [{ seq: 7, type: "discussion", who: "Peer", said: "What the room says now" }],
+            page: { through_event: 7, room_event: 7, complete: true },
+            speaking_turn: turn(false),
+          });
+    });
+    expect(await f.run(["discuss", "Expired grant"], fetch)).toBe(1);
+    // One refused post, then one read. No second post and no turn request. The
+    // attempt was made against the delivered room, so the read takes up from it.
+    expect(calls).toEqual(["POST /api/rooms/room/discuss", "GET /api/rooms/room?since=6"]);
+    expect(f.state().lastSeenSeq).toBe(6);
+    expect(f.errors.join("")).toBe(
+      "NOT SENT — this needs a complete read of the current room first. Nothing was sent.\n",
+    );
+    const out = f.output.slice(-2).join("");
+    expect(out.startsWith("The current room:\n")).toBe(true);
+    expect(out).toContain("Peer: What the room says now");
+    expect(out.endsWith("\nReconsider, then retry.\n")).toBe(true);
+    expect(out).not.toContain("Expired grant");
+  });
+  it("shows the host's refusal when the room cannot be read, still without retrying", async () => {
+    const f = fixture();
+    await f.run(["read"], async () => json(read()));
     const fetch = vi.fn(async () =>
       json({ error: { code: "turn.read_required", message: "Read current context" } }, 409),
     );
     expect(await f.run(["discuss", "Expired grant"], fetch)).toBe(1);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+      fetch.mock.calls.map((call) => ((call as unknown[])[1] as RequestInit | undefined)?.method),
+    ).toEqual(["POST", "GET"]);
     expect(f.errors.join("")).toContain("Read current context");
   });
 });

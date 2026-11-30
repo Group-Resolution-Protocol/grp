@@ -143,7 +143,11 @@ describe("coordination correctness", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(f.state().observedStateRevision).toBe("state-6");
     expect(f.state().lastSeenSeq).toBe(5);
-    expect(f.output.at(-1)).toContain("--ack-through=6");
+    // The final fragment completes the batch with nothing behind it, so it
+    // names no acknowledgment step; the explicit command is now eligible.
+    expect(f.output.at(-1)).toContain("FINAL fragment");
+    expect(f.output.at(-1)).not.toMatch(/--ack-through|Acknowledg/);
+    expect(f.state().readDelivery).toEqual({ from: 5, through: 6, kind: "catch_up" });
     expect(await runRoomCli(["read", "--ack-through=6"], f.io(fetch))).toBe(0);
     expect(f.state().lastSeenSeq).toBe(6);
   });
@@ -153,8 +157,20 @@ describe("coordination correctness", () => {
     const fetch = vi.fn(async () => json(delta(6, "x".repeat(30_000))));
     expect(await runRoomCli(["read"], f.io(fetch))).toBe(0);
     expect(await runRoomCli(["discuss", "not caught up"], f.io(fetch))).toBe(1);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    // The refusal is answered with a read, which is again partial. No write is
+    // ever sent, and a partial page still establishes nothing.
+    expect(
+      fetch.mock.calls.map((call) => ((call as unknown[])[1] as RequestInit | undefined)?.method),
+    ).toEqual(["GET", "GET"]);
+    expect(f.errors.join("")).toBe(
+      "NOT SENT — this needs a complete read of the current room first. Nothing was sent.\n",
+    );
+    expect(f.output.slice(-2).join("").startsWith("The current room:\nDELIVERY 1/")).toBe(true);
+    expect(f.output.slice(-2).join("")).toContain("INCOMPLETE");
+    expect(f.output.slice(-2).join("").endsWith("\nReconsider, then retry.\n")).toBe(true);
     expect(f.state().observedStateRevision).toBeUndefined();
+    expect(f.state().readDelivery).toBeUndefined();
+    expect(f.state().lastSeenSeq).toBe(5);
   });
 
   it.each(["--full", "--json"])("keeps explicit bulk retrieval lossless (%s)", async (flag) => {
@@ -508,6 +524,8 @@ describe("coordination correctness", () => {
     },
   );
 
+  // The read that answers a refusal is adopted only once it has been written.
+  // When the sink fails, the caller has been shown nothing and nothing moves.
   it("leaves the old observation when stale-write recovery cannot be displayed", async () => {
     const f = fixture({
       coordinationStateCapability: "experimental",
@@ -540,7 +558,7 @@ describe("coordination correctness", () => {
     expect(f.state().readDelivery).toBeUndefined();
   });
 
-  it("starts watch beyond delivered content without acknowledging that content", async () => {
+  it("takes up from delivered content when a watch starts, and the wake's own read moves nothing", async () => {
     const f = fixture();
     expect(
       await runRoomCli(
@@ -548,7 +566,9 @@ describe("coordination correctness", () => {
         f.io(async () => json(delta(6))),
       ),
     ).toBe(0);
+    expect(f.state().lastSeenSeq).toBe(5);
     let watchSince: string | null = null;
+    const reads: string[] = [];
     const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(new Request(input, init).url);
       if (url.pathname.endsWith("/next-action")) return new Promise<Response>(() => {});
@@ -566,11 +586,21 @@ describe("coordination correctness", () => {
           { headers: { "content-type": "text/event-stream" } },
         );
       }
+      if (url.pathname === "/api/rooms/room" && init?.method === "GET") {
+        reads.push(url.search);
+        return json(delta(7));
+      }
       throw new Error(`unexpected request ${url}`);
     });
     expect(await runRoomCli(["watch", "--timeout=1"], f.io(fetch))).toBe(0);
     expect(watchSince).toBe("6");
-    expect(f.state().lastSeenSeq).toBe(5);
+    // Starting to wait took up the delivered batch; the wake then read once
+    // from there. That delivery is acknowledgeable but moves nothing by itself.
+    expect(reads).toEqual(["?since=6"]);
+    expect(f.output.at(-1)).toContain("Peer: message 7");
+    expect(f.output.at(-1)).not.toContain("message 6");
+    expect(f.state().lastSeenSeq).toBe(6);
+    expect(f.state().readDelivery).toEqual({ from: 6, through: 7, kind: "catch_up" });
     expect(f.state().lastNotifiedSeq).toBe(7);
   });
 });

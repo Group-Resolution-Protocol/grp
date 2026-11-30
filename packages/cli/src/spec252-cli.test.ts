@@ -151,10 +151,26 @@ describe("scope-correct current-state observations", () => {
       lastSeenSeq: 12,
       staleWriteRecovery: { forceAvailable: true },
     });
-    const fetch = vi.fn(async () => json({})) as typeof globalThis.fetch;
-    expect(await runRoomCli(["discuss", "hello"], f.io(fetch))).toBe(1);
-    expect(fetch).not.toHaveBeenCalled();
-    expect(f.errors.join("")).toContain("fresh room read");
+    // The legacy token is never sent: no write leaves the machine. The refusal
+    // is answered with one read of the current room.
+    const fetch = vi.fn(async () =>
+      json({
+        ...delta("42"),
+        current_through: 12,
+        page: { through_event: 12, room_event: 12, complete: true },
+      }),
+    );
+    expect(await runRoomCli(["discuss", "hello"], f.io(fetch as typeof globalThis.fetch))).toBe(1);
+    expect(
+      fetch.mock.calls.map((call) => ((call as unknown[])[1] as RequestInit | undefined)?.method),
+    ).toEqual(["GET"]);
+    expect(f.errors.join("")).toBe(
+      "NOT SENT — this needs a complete read of the current room first. Nothing was sent.\n",
+    );
+    expect(f.output.join("").startsWith("The current room:\n")).toBe(true);
+    expect(f.output.join("").endsWith("\nReconsider, then retry.\n")).toBe(true);
+    expect(f.output.join("")).not.toMatch(/hello|test-token/);
+    expect(f.state().lastSeenSeq).toBe(12);
     // A fresh read writes the migrated representation, never the old token.
     const read = vi.fn(async () =>
       json({

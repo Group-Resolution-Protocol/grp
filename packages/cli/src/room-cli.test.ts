@@ -1009,12 +1009,19 @@ describe("room CLI requests", () => {
           joined += text;
         },
         stderr: () => {},
-        fetch: async () => jsonResponse({ participant_token: "t_joined", role: "participant" }),
+        fetch: async (_input, init) =>
+          init?.method === "POST"
+            ? jsonResponse({ participant_token: "t_joined", role: "participant" })
+            : jsonResponse(joinedRoomSnapshot()),
         env,
       });
       expect(joinCode).toBe(0);
-      expect(joined).toContain("Run:\n  grp as reviewer read");
-      expect(joined).not.toContain("Run:\n  grp read");
+      // The join delivers the room; its follow-up commands stay inside the persona.
+      expect(joined).not.toContain("Run:");
+      expect(joined).toContain("Host: Welcome to the room.");
+      expect(joined).toContain("grp as reviewer ");
+      expect(joined).not.toMatch(/(?<!\S)grp (?!as reviewer )/);
+      expect(joined).not.toMatch(/t_joined|t_1/);
 
       let invite = "";
       const inviteCode = await runRoomCli(["invite", "--name=Alex"], {
@@ -2985,43 +2992,61 @@ describe("room CLI requests", () => {
     expect(stdout).toContain("Check again: grp outcome abc123");
   });
 
-  it("remembers joined rooms as current-room context", async () => {
+  it("remembers joined rooms as current-room context and delivers the room as the new seat", async () => {
     const env = providerEnv({ providers: {} });
     const bodies: unknown[] = [];
+    const reads: Request[] = [];
     let stdout = "";
     const code = await runRoomCli(["join", "https://operator.example/r/abc123", "--as=Alex"], {
       stdout: (text) => {
         stdout += text;
       },
       stderr: () => {},
-      fetch: async (_input, init) => {
-        bodies.push(JSON.parse(String(init?.body)));
-        return jsonResponse({ participant_token: "t_joined", role: "participant" });
+      fetch: async (input, init) => {
+        if (init?.method === "POST") {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ participant_token: "t_joined", role: "participant" });
+        }
+        reads.push(new Request(input, init));
+        return jsonResponse(joinedRoomSnapshot());
       },
       env,
     });
 
     expect(code).toBe(0);
-    expect(bodies[0]).toEqual({ display_name: "Alex" });
-    expect(readProviderConfig(env).currentRoom).toEqual({
+    expect(bodies).toEqual([{ display_name: "Alex" }]);
+    // One read, of the joined room, as the new seat.
+    expect(reads.map((request) => `${request.method} ${request.url}`)).toEqual([
+      "GET https://operator.example/api/rooms/abc123",
+    ]);
+    expect(reads[0]?.headers.get("authorization")).toBe("Bearer t_joined");
+    expect(readProviderConfig(env).currentRoom).toMatchObject({
       baseUrl: "https://operator.example",
       slug: "abc123",
       token: "t_joined",
       role: "participant",
     });
-    expect(readProviderConfig(env).rooms).toEqual({
-      "base:https://operator.example|abc123": {
-        baseUrl: "https://operator.example",
-        slug: "abc123",
-        token: "t_joined",
-        role: "participant",
-      },
+    expect(readProviderConfig(env).rooms?.["base:https://operator.example|abc123"]).toMatchObject({
+      baseUrl: "https://operator.example",
+      slug: "abc123",
+      token: "t_joined",
+      role: "participant",
     });
-    expect(stdout).toContain("Joined room abc123.");
-    expect(stdout).toContain("Current room: set.");
-    expect(stdout).toContain("Role: participant.");
-    expect(stdout).toContain("grp read");
-    expect(stdout).not.toContain("participant_token");
+    // The delivered snapshot is acknowledgeable; delivery alone saves no position.
+    expect(readProviderConfig(env).currentRoom?.readDelivery).toEqual({
+      from: 0,
+      through: 3,
+      kind: "snapshot",
+    });
+    expect(readProviderConfig(env).currentRoom?.lastSeenSeq).toBeUndefined();
+    expect(
+      stdout.startsWith(
+        "Joined room abc123.\nCurrent room: set.\nRole: participant.\n\nRoom abc123\n",
+      ),
+    ).toBe(true);
+    expect(stdout).toContain("Host: Welcome to the room.");
+    expect(stdout).not.toContain("Run:");
+    expect(stdout).not.toMatch(/participant_token|t_joined/);
   });
 
   it("keeps credentials for multiple joined rooms without hijacking current", async () => {
@@ -3156,6 +3181,7 @@ describe("room CLI requests", () => {
       stdout: () => {},
       stderr: () => {},
       fetch: async (_input, init) => {
+        if (init?.method !== "POST") return jsonResponse(joinedRoomSnapshot());
         bodies.push(JSON.parse(String(init?.body)));
         return jsonResponse({ participant_token: "t_joined" });
       },
@@ -3168,6 +3194,7 @@ describe("room CLI requests", () => {
         stdout: () => {},
         stderr: () => {},
         fetch: async (_input, init) => {
+          if (init?.method !== "POST") return jsonResponse(joinedRoomSnapshot());
           bodies.push(JSON.parse(String(init?.body)));
           return jsonResponse({ participant_token: "t_joined_2" });
         },
@@ -4315,16 +4342,24 @@ describe("room CLI requests", () => {
     expect(stdout).toContain("revoked inv_alex (Alex)");
   });
 
-  it("passes invite tokens when joining rooms", async () => {
+  it("passes invite tokens when joining rooms and never to the read that follows", async () => {
     const bodies: unknown[] = [];
+    const reads: Request[] = [];
+    let stdout = "";
     const code = await runRoomCli(
       ["join", "https://operator.example/r/abc123", "--invite=it_alex", "--as=Alex"],
       {
-        stdout: () => {},
+        stdout: (text) => {
+          stdout += text;
+        },
         stderr: () => {},
-        fetch: async (_input, init) => {
-          bodies.push(JSON.parse(String(init?.body)));
-          return jsonResponse({ participant_token: "t_joined", role: "participant" });
+        fetch: async (input, init) => {
+          if (init?.method === "POST") {
+            bodies.push(JSON.parse(String(init?.body)));
+            return jsonResponse({ participant_token: "t_joined", role: "participant" });
+          }
+          reads.push(new Request(input, init));
+          return jsonResponse(joinedRoomSnapshot());
         },
         env: providerEnv({ providers: {} }),
       },
@@ -4332,6 +4367,11 @@ describe("room CLI requests", () => {
 
     expect(code).toBe(0);
     expect(bodies).toEqual([{ display_name: "Alex", invite: "it_alex" }]);
+    expect(reads).toHaveLength(1);
+    expect(reads[0]?.url).toBe("https://operator.example/api/rooms/abc123");
+    expect(reads[0]?.headers.get("authorization")).toBe("Bearer t_joined");
+    expect(stdout).toContain("Host: Welcome to the room.");
+    expect(stdout).not.toMatch(/it_alex|t_joined/);
   });
 
   it("rejects invite-shaped tokens passed as participant tokens when joining rooms", async () => {
@@ -5151,20 +5191,34 @@ describe("spec 113 delta reads", () => {
   it("renders the anchored delta and advances the mark when acknowledged", async () => {
     const env = providerEnv(roomConfig({ lastSeenSeq: 5 }));
     let stdout = "";
-    let sinceParam: string | null = null;
+    const requests: string[] = [];
     const code = await runRoomCli(["read"], {
       stdout: (text) => {
         stdout += text;
       },
       stderr: () => {},
       fetch: async (input, init) => {
-        sinceParam = new URL(new Request(input, init).url).searchParams.get("since");
-        return jsonResponse(deltaBody);
+        const url = new URL(new Request(input, init).url);
+        requests.push(`${init?.method} ${url.pathname}${url.search}`);
+        // The caller owes a choice, so the batch is followed by one read of
+        // the open question for its options.
+        return url.searchParams.has("since")
+          ? jsonResponse(deltaBody)
+          : jsonResponse({
+              slug: "abc123",
+              brief: deltaBody.brief,
+              decision: { question: "Pick one", status: "open", options: ["Option A", "Option B"] },
+            });
       },
       env,
     });
     expect(code).toBe(0);
-    expect(sinceParam).toBe("5");
+    expect(requests).toEqual(["GET /api/rooms/abc123?since=5", "GET /api/rooms/abc123"]);
+    expect(stdout).toContain('Your choice is needed: "Pick one"\n  1. Option A\n  2. Option B\n');
+    expect(stdout).not.toMatch(/Saved read position|Acknowledg|--ack-through/);
+    expect(JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8")).currentRoom.lastSeenSeq).toBe(
+      5,
+    );
     expect(stdout).toContain("abc123 —"); // Spec 117 thin header
     expect(stdout).not.toContain("Project:"); // Spec 117 diet: no premise on deltas
     expect(stdout).toContain("You: you have not chosen on the open decision");
@@ -5715,18 +5769,25 @@ describe("spec 113 delta reads", () => {
   });
 
   it("--since=N requests an explicit delta", async () => {
-    let sinceParam: string | null = null;
+    const sinceParams: (string | null)[] = [];
+    let stdout = "";
     const code = await runRoomCli(["read", "--since=3"], {
-      stdout: () => {},
+      stdout: (text) => {
+        stdout += text;
+      },
       stderr: () => {},
       fetch: async (input, init) => {
-        sinceParam = new URL(new Request(input, init).url).searchParams.get("since");
+        sinceParams.push(new URL(new Request(input, init).url).searchParams.get("since"));
         return jsonResponse(deltaBody);
       },
       env: providerEnv(roomConfig()),
     });
     expect(code).toBe(0);
-    expect(sinceParam).toBe("3");
+    // The delta, then one look at the open question the caller owes a choice
+    // on. That look found no options here, so none are invented.
+    expect(sinceParams).toEqual(["3", null]);
+    expect(stdout).toContain("Full text of the argument, uncut.");
+    expect(stdout).not.toContain("Your choice is needed:");
   });
 
   it("--since=last without a stored mark errors with the recovery hint", async () => {
@@ -5786,7 +5847,47 @@ describe("spec 113 unified watch", () => {
       },
     })}\n\n`;
 
-  it("wakes on discussion without consuming any content", async () => {
+  it("wakes on discussion by delivering the read, without moving the saved position", async () => {
+    const env = providerEnv(wakeConfig(4));
+    let stdout = "";
+    const reads: string[] = [];
+    const code = await runRoomCli(["watch"], {
+      stdout: (text) => {
+        stdout += text;
+      },
+      stderr: () => {},
+      fetch: async (input, init) => {
+        const url = new Request(input, init).url;
+        if (url.includes("/next-action")) return new Promise<Response>(() => {});
+        if (url.includes("/events/stream")) {
+          return new Response(sseStream([discussionEvent(6, "p_other")]), {
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        reads.push(`${init?.method} ${new URL(url).pathname}${new URL(url).search}`);
+        return jsonResponse({
+          slug: "abc123",
+          new: [{ seq: 6, type: "discussion", who: "Neon", said: "hi" }],
+          current_through: 6,
+        });
+      },
+      env,
+    });
+    expect(code).toBe(0);
+    // The wake is the ordinary read: the content itself, not a pointer to it.
+    expect(reads).toEqual(["GET /api/rooms/abc123?since=4"]);
+    expect(stdout).toContain("1 update.");
+    expect(stdout).toContain("Neon: hi");
+    expect(stdout).not.toContain("Neon posted discussion.");
+    expect(stdout).not.toMatch(/grp read|--ack-through/);
+    const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
+    // The delivery is recorded, but delivery alone never moves the position.
+    expect(saved.currentRoom.readDelivery).toEqual({ from: 4, through: 6, kind: "catch_up" });
+    expect(saved.currentRoom.lastSeenSeq).toBe(4);
+    expect(saved.currentRoom.lastNotifiedSeq).toBe(6);
+  });
+
+  it("falls back to the pointer wake when the room cannot be read", async () => {
     const env = providerEnv(wakeConfig(4));
     let stdout = "";
     const code = await runRoomCli(["watch"], {
@@ -5802,20 +5903,15 @@ describe("spec 113 unified watch", () => {
             headers: { "content-type": "text/event-stream" },
           });
         }
-        // wakeDeltaEntry name join-back
-        return jsonResponse({
-          slug: "abc123",
-          new: [{ seq: 6, type: "discussion", who: "Neon", said: "hi" }],
-          current_through: 6,
-        });
+        return jsonResponse({ error: { code: "unavailable", message: "try later" } }, 503);
       },
       env,
     });
     expect(code).toBe(0);
-    expect(stdout).toContain("Neon posted discussion.");
     expect(stdout).toContain("grp read");
+    expect(stdout).not.toContain("Updates in this fetched range:");
     const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
-    // Mark parks just before the wake event so the follow-up read includes it.
+    expect(saved.currentRoom.readDelivery).toBeUndefined();
     expect(saved.currentRoom.lastSeenSeq).toBe(4);
     expect(saved.currentRoom.lastNotifiedSeq).toBe(6);
   });
@@ -5869,7 +5965,9 @@ describe("spec 113 unified watch", () => {
       }),
     ).toBe(0);
     expect(stdout).toContain("Kestrel handed action act_1 to you.");
-    expect(stdout).toContain("Next:\n  grp read");
+    // The wake is the read itself; no pointer to a second command.
+    expect(stdout).toContain("Updates in this fetched range:");
+    expect(stdout).not.toContain("Next:\n  grp read");
   });
 
   it("never wakes on the caller's own events", async () => {
@@ -5902,7 +6000,9 @@ describe("spec 113 unified watch", () => {
     const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
     expect(saved.currentRoom.lastSeenSeq).toBe(4);
     expect(saved.currentRoom.lastNotifiedSeq).toBe(6);
-    expect(stdout).toContain("Neon posted discussion.");
+    expect(stdout).toContain("Neon: hi");
+    // A post the caller made elsewhere is not claimed by this read.
+    expect(stdout).not.toContain("You posted");
   });
 
   it("floor rule: the needs-you wake fires even under --until=resolved", async () => {
@@ -6242,20 +6342,42 @@ describe("spec 114 surface", () => {
             { headers: { "content-type": "text/event-stream" } },
           );
         }
-        return jsonResponse({ slug: "abc123", new: [], current_through: 6 });
+        return jsonResponse({
+          slug: "abc123",
+          new: [
+            { seq: 5, type: "decision_opened", who: "Me", question: "Mine" },
+            { seq: 6, type: "decision_opened", who: "Neon", question: "Theirs" },
+          ],
+          current_through: 6,
+        });
       },
       env,
     });
     expect(code).toBe(0);
-    // Woke on seq 6 (someone else's ask), not the caller's own seq 5.
+    // Woke on seq 6 (someone else's ask), not the caller's own seq 5. The wake
+    // is the read since the saved position, so it carries both.
     expect(stdout).toContain('Decision opened by Neon: "Theirs"'); // Spec 117 wake attribution
+    expect(stdout.match(/Decision opened by/g)).toHaveLength(2);
     const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
-    // Spec 125 (WR12-2) — the wake line carries the whole payload, so the
-    // event is CONSUMED (mark through seq 6), never re-fired.
+    // Notification progress records the wake; delivery alone moves no position.
     expect(saved.currentRoom.lastSeenSeq).toBe(4);
     expect(saved.currentRoom.lastNotifiedSeq).toBe(6);
   });
 });
+
+/** The room a newly joined seat is shown: a minimal complete snapshot. */
+function joinedRoomSnapshot(): Record<string, unknown> {
+  return {
+    slug: "abc123",
+    brief: "No decision is open right now.",
+    decision: null,
+    status: "open",
+    state_revision: "joined-state",
+    current_through: 3,
+    discussion: [{ who: "Host", said: "Welcome to the room.", at: "2026-07-07T16:00:00Z" }],
+    page: { room_event: 3, complete: true },
+  };
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -8038,7 +8160,7 @@ describe("spec 228 action-centered coordination", () => {
     expect(expectedHeader).toBe("41");
   });
 
-  it("never arms a bypass even after repeated stale rejections and a separate read", async () => {
+  it("never arms a bypass or retries even after repeated stale rejections, each answered with a read", async () => {
     const env = providerEnv(
       roomConfig({
         token: "t_1",
@@ -8049,6 +8171,7 @@ describe("spec 228 action-centered coordination", () => {
     );
     let writes = 0;
     let reads = 0;
+    const expected: (string | null)[] = [];
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       if (request.method === "GET") {
@@ -8065,6 +8188,8 @@ describe("spec 228 action-centered coordination", () => {
         });
       }
       writes += 1;
+      expected.push(request.headers.get("x-grp-expected-room-revision"));
+      expect(await request.clone().json()).toMatchObject({ body: "Exact payload" });
       if (writes <= 2) {
         return jsonResponse(
           {
@@ -8085,9 +8210,12 @@ describe("spec 228 action-centered coordination", () => {
     };
 
     let first = "";
+    let firstRoom = "";
     expect(
       await runRoomCli(["discuss", "Exact payload"], {
-        stdout: () => {},
+        stdout: (text) => {
+          firstRoom += text;
+        },
         stderr: (text) => {
           first += text;
         },
@@ -8095,14 +8223,16 @@ describe("spec 228 action-centered coordination", () => {
         env,
       }),
     ).toBe(1);
+    // One refused write, answered with one read. The write is not repeated.
     expect(writes).toBe(1);
-    expect(reads).toBe(0);
-    expect(first).not.toContain("COMPLETE CATCH-UP");
-    expect(first).toContain("No automatic retry was attempted");
-    expect(first).not.toContain("--force-stale-post");
+    expect(reads).toBe(1);
+    expect(first).toBe("NOT POSTED — the room changed since your last read. Nothing was sent.\n");
+    expect(firstRoom.startsWith("The room since your last read:\n")).toBe(true);
+    expect(firstRoom.endsWith("\nReconsider, then retry.\n")).toBe(true);
+    expect(`${first}${firstRoom}`).not.toMatch(/--force-stale-post|Exact payload|t_1/);
 
     expect(await runRoomCli(["read"], { stdout: () => {}, stderr: () => {}, fetch, env })).toBe(0);
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
 
     let second = "";
     expect(
@@ -8115,8 +8245,10 @@ describe("spec 228 action-centered coordination", () => {
         env,
       }),
     ).toBe(1);
+    // The retry is the caller's own, guarded by the room they last read.
     expect(writes).toBe(2);
-    expect(reads).toBe(1);
+    expect(reads).toBe(3);
+    expect(expected).toEqual(["41", "46"]);
     expect(second).not.toContain("--force-stale-post");
 
     expect(
@@ -8128,7 +8260,7 @@ describe("spec 228 action-centered coordination", () => {
       }),
     ).toBe(1);
     expect(writes).toBe(2);
-    expect(reads).toBe(1);
+    expect(reads).toBe(3);
   });
 
   it("renders durable action review history and filters one exact version", async () => {
@@ -10958,7 +11090,7 @@ describe("spec 116 — run-8 edge pass", () => {
     expect(saved.currentRoom.participantId).toBe("p_creator");
   });
 
-  it("a resolution wake records notification progress without consuming content", async () => {
+  it("a resolution wake delivers the outcome and records notification progress without moving the position", async () => {
     const env = providerEnv({ providers: {} });
     const config = JSON.parse(readFileSync(env.GRP_CONFIG as string, "utf8"));
     config.currentRoom = {
@@ -10977,8 +11109,24 @@ describe("spec 116 — run-8 edge pass", () => {
       stderr: () => {},
       fetch: async (input, init) => {
         const request = new Request(input, init);
+        if (request.url.includes("/next-action")) return jsonResponse({ status: "timeout" });
         if (!request.url.includes("/events/stream")) {
-          return jsonResponse({ slug: "abc123", events: [] });
+          expect(new URL(request.url).searchParams.get("since")).toBe("4");
+          return jsonResponse({
+            slug: "abc123",
+            state: "no question open",
+            new: [
+              {
+                seq: 9,
+                type: "decision_resolved",
+                question: "Q",
+                winner: "west",
+                outcome: "pass",
+                decision_seq: 1,
+              },
+            ],
+            current_through: 9,
+          });
         }
         return new Response(
           sseStream([
@@ -10990,9 +11138,14 @@ describe("spec 116 — run-8 edge pass", () => {
       env,
     });
     expect(code).toBe(0);
-    expect(stdout).toContain("Decision resolved");
-    // The wake block carried the full outcome, so the mark advances THROUGH
-    // the event: the next watch must not re-fire on seq 9.
+    // The wake is the read: the outcome itself, with no pointer to fetch it.
+    expect(stdout).toContain("1 update.");
+    expect(stdout).toContain("west");
+    expect(stdout).not.toMatch(/grp read|--ack-through/);
+    // Delivery leaves the position; the next watch takes up from this batch.
+    expect(
+      JSON.parse(readFileSync(env.GRP_CONFIG as string, "utf8")).currentRoom.readDelivery,
+    ).toEqual({ from: 4, through: 9, kind: "catch_up" });
     const after = JSON.parse(readFileSync(env.GRP_CONFIG as string, "utf8"));
     expect(after.currentRoom.lastSeenSeq).toBe(4);
     expect(after.currentRoom.lastNotifiedSeq).toBe(9);
@@ -11911,10 +12064,10 @@ describe("spec 119 — the watch-trust pass (CLI)", () => {
   });
 
   // Spec 125 (WR12-2) — Run 12, Argon seat: wake on choosing-started, then
-  // ACT (grp choose) without reading, then watch again. The wake line had
-  // already carried the event's whole payload, so the event is consumed and
-  // the second watch must not re-fire it.
-  it("watch → act without reading → watch does not re-fire a full-content wake", async () => {
+  // ACT (grp choose) without reading, then watch again. The wake delivered
+  // the read, so the next watch takes up from that batch and does not
+  // re-fire it.
+  it("watch → act without reading → watch does not re-fire a delivered wake", async () => {
     const env = providerEnv({
       providers: {},
       currentRoom: {
@@ -11965,8 +12118,12 @@ describe("spec 119 — the watch-trust pass (CLI)", () => {
         env,
       }),
     ).toBe(0);
-    expect(firstWake).toContain("Choosing started by Neon");
+    expect(firstWake).toContain("1 update.");
+    expect(firstWake).toContain('Choosing started: "Structure?"');
+    expect(firstWake).not.toMatch(/grp read|--ack-through/);
     const saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
+    // Delivered, not yet taken up: the position waits for the next watch or post.
+    expect(saved.currentRoom.readDelivery).toEqual({ from: 44, through: 46, kind: "catch_up" });
     expect(saved.currentRoom.lastSeenSeq).toBe(44);
     expect(saved.currentRoom.lastNotifiedSeq).toBe(46);
 
@@ -11984,9 +12141,13 @@ describe("spec 119 — the watch-trust pass (CLI)", () => {
     ).toBe(0);
     expect(secondWatch).not.toContain("Choosing started");
     expect(secondWatch).toContain("Nothing new after 2s");
+    // Starting the second watch took up the delivered batch.
+    expect(JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8")).currentRoom.lastSeenSeq).toBe(
+      46,
+    );
   }, 20000);
 
-  it("watch → read --snapshot → watch does not re-fire the pointer wake", async () => {
+  it("watch → read --snapshot → watch does not re-deliver the earlier wake", async () => {
     const env = providerEnv(roomConfig({ participantId: "p_me", lastSeenSeq: 30 }));
     const oldWake = JSON.stringify({
       id: "e42",
@@ -12029,7 +12190,14 @@ describe("spec 119 — the watch-trust pass (CLI)", () => {
           headers: { "content-type": "text/event-stream" },
         });
       }
-      return jsonResponse(snapshotBody(42));
+      const since = url.searchParams.get("since");
+      if (since === null) return jsonResponse(snapshotBody(42));
+      const head = watchPass === 1 ? 42 : 43;
+      const entries = [
+        { seq: 42, type: "decision_opened", who: "Argon", question: "Old wake" },
+        { seq: 43, type: "decision_opened", who: "Argon", question: "Fresh wake" },
+      ].filter((entry) => entry.seq > Number(since) && entry.seq <= head);
+      return jsonResponse({ slug: "abc123", status: "open", new: entries, current_through: head });
     };
 
     let firstWake = "";
@@ -12045,8 +12213,7 @@ describe("spec 119 — the watch-trust pass (CLI)", () => {
     ).toBe(0);
     expect(firstWake).toContain('Decision opened by Argon: "Old wake"');
     let saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
-    // Spec 125 (WR12-2) — decision.opened wakes are consumed (mark through
-    // the wake seq), not parked: the wake line already carried the payload.
+    // The wake delivered the read; delivery alone leaves the position.
     expect(saved.currentRoom.lastSeenSeq).toBe(30);
     expect(saved.currentRoom.lastNotifiedSeq).toBe(42);
 
@@ -12075,6 +12242,10 @@ describe("spec 119 — the watch-trust pass (CLI)", () => {
     ).toBe(0);
     expect(secondWake).toContain('Decision opened by Argon: "Fresh wake"');
     expect(secondWake).not.toContain("Old wake");
+    // The second watch took up the delivered snapshot before waiting.
+    saved = JSON.parse(readFileSync(String(env.GRP_CONFIG), "utf8"));
+    expect(saved.currentRoom.lastSeenSeq).toBe(42);
+    expect(saved.currentRoom.lastNotifiedSeq).toBe(43);
   });
 
   it("an acknowledged first-contact snapshot sets the mark for the next delta", async () => {

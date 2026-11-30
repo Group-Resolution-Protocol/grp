@@ -31,7 +31,7 @@ describe("CLI information contract", () => {
     expect(copy).toContain("choices resolve under the room's rules");
     expect(copy).toContain("an artifact is not required");
     expect(copy).toContain("optional versioned work products");
-    expect(copy).toContain("does not read or acknowledge room content");
+    expect(copy).toContain("when it wakes, delivers the room since your position");
     expect(copy).not.toContain("must start an action");
     expect(copy).not.toContain("Google Docs");
   });
@@ -111,8 +111,6 @@ describe("CLI information contract", () => {
     expect(await help("act", "request-review")).toContain("approval is recorded immediately");
     expect(await help("act", "request-review")).toContain("not proof of an external signature");
     expect(await help("act", "review-note")).toContain("non-dispositive");
-    expect(await help("read")).toContain(
-      "Acknowledgment is local and never fetches newer messages",
-    );
+    expect(await help("read")).toContain("The position is local and never fetches newer messages");
   });
 });

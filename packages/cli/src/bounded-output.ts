@@ -210,8 +210,11 @@ function frame(d: Delivery, index: number, prefix?: { through: number | undefine
     })}\n`;
   }
   if (d.compact) {
+    // A complete batch needs no acknowledgment step: the position moves to it
+    // when the caller next watches or contributes. Only a batch with more room
+    // content behind it names the command that moves past it.
     const acknowledgment =
-      ackThrough === null
+      ackThrough === null || !fresh
         ? ""
         : `\nAcknowledge this delivered batch after incorporating it: ${String(c?._cli_ack_command).replace("{through}", String(ackThrough))}\n`;
     const missing =

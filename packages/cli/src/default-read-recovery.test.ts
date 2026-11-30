@@ -134,14 +134,48 @@ describe("default read recovery", () => {
     expect(f.output.at(-1)).toBe(first);
     const pending = f.next();
     const before = readFileSync(f.path, "utf8");
+    // When the room cannot be read, the refusal still points at the unfinished delivery.
     const write = vi.fn(async () => reject());
     expect(await f.run(["discuss", "A contribution"], write)).toBe(1);
     expect(f.errors.at(-1)).toContain(`--continue=${pending}`);
     expect(f.errors.at(-1)).toContain("Latest saved room read is unfinished");
     expect(f.errors.at(-1)).toContain("grp read room --base=https://operator.example");
     expect(readFileSync(f.path, "utf8")).toBe(before);
-    expect(write).toHaveBeenCalledTimes(1);
+    // One refused POST and one failed read; the contribution is never re-sent.
+    expect(write.mock.calls.map(([, init]) => (init as RequestInit | undefined)?.method)).toEqual([
+      "POST",
+      "GET",
+    ]);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a stale refusal with a fresh read that is itself partial and establishes nothing", async () => {
+    const f = fixture();
+    const body = "long generic paragraph\n".repeat(1200);
+    expect(await f.run(["read"], async () => json(delta(body)))).toBe(0);
+    const before = readFileSync(f.path, "utf8");
+    const calls: string[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push(
+        `${init?.method} ${new URL(String(input)).pathname}${new URL(String(input)).search}`,
+      );
+      return init?.method === "POST" ? reject() : json(delta(body));
+    });
+    expect(await f.run(["discuss", "A contribution"], fetch)).toBe(1);
+    expect(calls).toEqual(["POST /api/rooms/room/discuss", "GET /api/rooms/room?since=5"]);
+    expect(f.errors.at(-1)).toBe(
+      "NOT POSTED — the room changed since your last read. Nothing was sent.\n",
+    );
+    const delivered = f.output.slice(-2).join("");
+    expect(delivered.startsWith("The room since your last read:\nDELIVERY 1/")).toBe(true);
+    expect(delivered).toContain("INCOMPLETE");
+    expect(delivered.match(/Continue this exact delivery:/g)).toHaveLength(2);
+    expect(delivered.endsWith("\nReconsider, then retry.\n")).toBe(true);
+    expect(delivered).not.toContain("test-token");
+    // A partial page establishes neither an observation nor a position.
+    expect(readFileSync(f.path, "utf8")).toBe(before);
+    expect(f.state().observations.conversation).toBe("old");
+    expect(f.state().lastSeenSeq).toBe(5);
   });
 
   it("recovers a missing initial observation locally without making a mutation request", async () => {
@@ -234,7 +268,7 @@ describe("default read recovery", () => {
     expect(JSON.stringify(result.read_recovery)).not.toContain("other-token");
   });
 
-  it("distinguishes snapshot head from the actual unchanged acknowledgment position", async () => {
+  it("reports the snapshot head without moving or restating the acknowledgment position", async () => {
     const f = fixture();
     expect(
       await f.run(["read", "--snapshot"], async () =>
@@ -248,9 +282,11 @@ describe("default read recovery", () => {
         }),
       ),
     ).toBe(0);
-    expect(f.output.at(-1)).toContain(
-      "captured through event 20. Acknowledged position: 5 (unchanged)",
-    );
+    expect(f.output.at(-1)).toContain("captured through event 20.\n");
+    expect(f.output.at(-1)).not.toMatch(/Acknowledged position|--ack-through|Saved read position/);
     expect(f.state().lastSeenSeq).toBe(5);
+    // The position stays explicit: the delivered snapshot is acknowledgeable on request.
+    expect(await f.run(["read", "--ack-through=20"])).toBe(0);
+    expect(f.state().lastSeenSeq).toBe(20);
   });
 });

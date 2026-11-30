@@ -19,7 +19,7 @@ maintained with the code and audited against shipped behavior. This page
 covers what the help text can't: installing, where things live on disk,
 and what to do when something misbehaves.
 
-This guide covers CLI `0.2.2`. See the [support guide](/docs/coordination-candidate)
+This guide covers CLI `0.2.3`. See the [support guide](/docs/coordination-candidate)
 for host requirements and [Reading and recovery](/docs/reading-and-recovery)
 for page and acknowledgment semantics.
 
@@ -140,12 +140,15 @@ expiry (one hour) or resource eviction (32 deliveries, 16 MB each, 32 MB total).
 Unavailable tokens fail explicitly rather than fetching replacement content.
 Whole events stay together when they fit; oversized messages are explicitly
 fragmented, never silently elided. Default catch-up fetches one coherent host page.
-After delivering and incorporating an eligible complete event prefix, run its
-`grp read --ack-through=N` command. This acknowledgment makes no network request;
-newer messages remain unread. Bare `--ack` is rejected with migration guidance.
-An acknowledged prefix does not adopt a write precondition for an unseen room
-head. After acknowledgment, `read` retrieves the next batch. Watches track
-notifications separately and never consume room content. `--full` requests
+Delivery alone does not move your saved read position. It moves onto the last
+delivered batch when you next watch, request the floor or contribute; a batch
+with more content behind it prints a `grp read --ack-through=N` command that
+moves past it explicitly. Moving the position makes no network request; newer
+messages remain unread. Bare `--ack` is rejected with migration guidance.
+A delivered prefix does not adopt a write precondition for an unseen room
+head. A `grp watch` that wakes on room activity delivers the room since your
+position, as `grp read` would; `grp join` and a granted speaking turn do the
+same. See [Reading and recovery](/docs/reading-and-recovery). `--full` requests
 unbounded text; `--json` requests unbounded lossless data and includes
 the host fields plus `_cli.schema: "grp.read.v1"`, completeness, fetched-page
 count, and the before/after cursor state. A stale mutation prints `NOT POSTED`

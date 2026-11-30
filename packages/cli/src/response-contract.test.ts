@@ -31,9 +31,9 @@ describe("agent response contracts", () => {
     ).toBe(0);
     expect(output).toContain("By default, return once");
     expect(output).toContain("Exit 0 includes timeout");
-    expect(output).toContain("reason text varies by event");
-    expect(output).toContain("grp read after return");
-    expect(output).toContain("does not acknowledge content");
+    expect(output).toContain("A wake delivers the room since your position");
+    expect(output).toContain("a timeout delivers nothing");
+    expect(output).toContain("Filters below stay pointers and never move it");
     expect(output).not.toContain("grep");
   });
   it.each([
@@ -129,9 +129,10 @@ describe("agent response contracts", () => {
       const rendered = body.replace(/\n/g, "\n    ");
       expect(output).toContain(rendered);
       expect(output.split(rendered)).toHaveLength(2);
-      expect(bytes(output) - bytes(rendered)).toBeLessThan(1400);
-      expect(output).toContain("--ack-through=6");
-      expect(output).toContain("Saved read position unchanged");
+      // A complete batch is its header and its content: no acknowledgment
+      // step, position note or idle menu. The saved position stays at 5 (above).
+      expect(bytes(output) - bytes(rendered)).toBeLessThan(200);
+      expect(output).not.toMatch(/--ack-through|Acknowledg|Saved read position|Next:/);
       expect(output).not.toContain("Usage:");
     }
     const body = "Exact JSON content 🦋\n  preserved indent\r\n";

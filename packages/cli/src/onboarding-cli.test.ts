@@ -30,7 +30,7 @@ describe("GRP CLI onboarding", () => {
       "Ask opens a decision; the group's choices resolve under the room's rules.",
     );
     expect(stdout).toContain(
-      "Read catches you up. Watch waits for relevant activity; it does not read or acknowledge room content.",
+      "Read catches you up. Watch waits for relevant activity and, when it wakes, delivers the room since your position.",
     );
     expect(stdout).not.toContain("act submit");
     expect(stdout).not.toContain("act withdraw");

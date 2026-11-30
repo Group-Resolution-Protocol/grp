@@ -249,9 +249,11 @@ describe("spec 248 CLI projections and read economy", () => {
 
     const first = runIo(env, fetch);
     expect(await runRoomCli(["read"], first.io)).toBe(0);
-    expect(first.stdout.join("").match(/1 updates\./g)).toHaveLength(1);
+    expect(first.stdout.join("").match(/1 update\./g)).toHaveLength(1);
+    expect(first.stdout.join("")).toContain("Reviewer: one update");
     expect(first.stdout.join("")).not.toContain("through event 6");
-    expect(first.stdout.join("")).toContain("Saved read position unchanged.");
+    // A complete batch names no acknowledgment step; delivery still moves nothing.
+    expect(first.stdout.join("")).not.toMatch(/Saved read position|Acknowledg|--ack-through/);
     expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.lastSeenSeq).toBe(5);
 
     const second = runIo(env, fetch);
@@ -262,7 +264,7 @@ describe("spec 248 CLI projections and read economy", () => {
     expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.lastSeenSeq).toBe(6);
   });
 
-  it("does not fetch or adopt catch-up on rejection; a separate read delivers the bodies", async () => {
+  it("delivers the catch-up with a stale rejection, on stdout, without retrying or moving the position", async () => {
     const env = testEnv({
       coordinationStateCapability: "experimental",
       observedStateRevision: "state-5",
@@ -274,7 +276,10 @@ describe("spec 248 CLI projections and read economy", () => {
       },
     });
     const secret = "full stale discussion body";
-    const fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+    const calls: string[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      calls.push(`${init?.method ?? "GET"} ${url.pathname}${url.search}`);
       if ((init?.method ?? "GET") === "POST") {
         return jsonResponse(
           {
@@ -304,22 +309,26 @@ describe("spec 248 CLI projections and read economy", () => {
     const { io, stderr, stdout } = runIo(env, fetch);
 
     expect(await runRoomCli(["discuss", "stale post"], io)).toBe(1);
-    const rendered = stderr.join("");
-    expect(rendered).not.toContain(secret);
-    expect(rendered).toContain(
-      `Read current room state: grp read ${SLUG} --base=https://operator.example`,
+    // The refusal is one line on stderr; the bodies never travel there.
+    expect(stderr.join("")).toBe(
+      "NOT POSTED — the room changed since your last read. Nothing was sent.\n",
     );
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.observedStateRevision).toBe(
-      "state-5",
-    );
-    expect(await runRoomCli(["read"], io)).toBe(0);
-    expect(stdout.join("")).toContain("Reviewer: full stale discussion body");
-    expect(stdout.join("")).toContain("grp read --ack-through=6");
+    expect(stderr.join("")).not.toContain(secret);
+    const delivered = stdout.join("");
+    expect(delivered.startsWith("The room since your last read:\n1 update.\n")).toBe(true);
+    expect(delivered).toContain("Reviewer: full stale discussion body");
+    expect(delivered.endsWith("\nReconsider, then retry.\n")).toBe(true);
+    expect(delivered).not.toMatch(/stale post|--ack-through|Acknowledg|Next:/);
+    // Exactly one write attempt and one read; nothing is retried.
+    expect(calls).toEqual([`POST /api/rooms/${SLUG}/discuss`, `GET /api/rooms/${SLUG}?since=5`]);
+    // The delivered read is the new observation; delivery alone moves no position.
     expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.observedStateRevision).toBe(
       "state-6",
     );
     expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.lastSeenSeq).toBe(5);
+    expect(await runRoomCli(["read", "--ack-through=6"], io)).toBe(0);
+    expect(JSON.parse(readFileSync(env.GRP_CONFIG, "utf8")).currentRoom.lastSeenSeq).toBe(6);
+    expect(calls).toHaveLength(2);
   });
 
   it("avoids the redundant full-room preflight for action-scoped watches", async () => {
