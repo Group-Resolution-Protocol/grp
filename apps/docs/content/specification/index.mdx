@@ -53,7 +53,7 @@ GRP v0.1 uses the protocol version string `"0.1"`, declared by every conforming 
 
 The following are deliberately out of scope for v0.1:
 
-- **Money flow.** Payment authorization, escrow, disbursement. v1.0 will layer this on top of v0.1's primitives.
+- **Money flow.** Payment authorization, escrow, disbursement. A later version may layer this on top of v0.1's primitives.
 - **Federation.** Cross-operator state sync, room migration. The protocol is structurally federation-friendly (signed receipts cross operators, mandates are operator-agnostic), but no normative federation layer ships in v0.1.
 - **Custom mechanisms.** Mechanisms are an enum at v0.1. A future extension point
   remains separate work; it is not part of the current coordination profile.
