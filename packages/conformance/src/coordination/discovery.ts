@@ -1,19 +1,38 @@
 import { createHash } from "node:crypto";
 import type { ConformanceCaseResult, ConformanceReport } from "../types.js";
 
-const vector = {
-  version: "0.2",
-  profile: "rest-token",
-  status: "candidate",
-  transports: ["rest"],
-  mutation_auth: ["participant_token"],
-  mcp_tools: false,
-  mandate_mutations: false,
-};
+export type CoordinationProtocolVersion = "0.2" | "1.0";
 
-export function validateCoordinationDiscovery(value: unknown): void {
+// GRP 1.0 is the 0.2 coordination contract under its stable label. The 0.2
+// vector keeps its exact key order and values so its digest does not change.
+const vectors = {
+  "0.2": {
+    version: "0.2",
+    profile: "rest-token",
+    status: "candidate",
+    transports: ["rest"],
+    mutation_auth: ["participant_token"],
+    mcp_tools: false,
+    mandate_mutations: false,
+  },
+  "1.0": {
+    version: "1.0",
+    profile: "rest-token",
+    status: "stable",
+    transports: ["rest"],
+    mutation_auth: ["participant_token"],
+    mcp_tools: false,
+    mandate_mutations: false,
+  },
+} as const;
+
+export function validateCoordinationDiscovery(
+  value: unknown,
+  version: CoordinationProtocolVersion = "0.2",
+): void {
+  const vector = vectors[version];
   const d = record(value);
-  if (d.protocol_version !== "0.2") throw new Error("Expected protocol_version 0.2");
+  if (d.protocol_version !== version) throw new Error(`Expected protocol_version ${version}`);
   const transports = record(d.transports);
   if (typeof transports.rest !== "string" || typeof transports.mcp !== "string")
     throw new Error("Both base transports are required");
@@ -25,7 +44,11 @@ export function validateCoordinationDiscovery(value: unknown): void {
 }
 
 /** Deliberately not a lifecycle, authorization or base-transport certification. */
-export async function runCoordinationDiscovery(target: string): Promise<ConformanceReport> {
+export async function runCoordinationDiscovery(
+  target: string,
+  version: CoordinationProtocolVersion = "0.2",
+): Promise<ConformanceReport> {
+  const vector = vectors[version];
   const results: ConformanceCaseResult[] = [];
   for (const [id, title, run] of [
     [
@@ -35,11 +58,11 @@ export async function runCoordinationDiscovery(target: string): Promise<Conforma
         const response = await fetch(new URL("/.well-known/grp.json", target), {
           redirect: "error",
           signal: AbortSignal.timeout(15000),
-          headers: { "x-grp-accept-protocol": "0.2" },
+          headers: { "x-grp-accept-protocol": version },
         });
-        if (!response.ok || response.headers.get("x-grp-protocol-version") !== "0.2")
+        if (!response.ok || response.headers.get("x-grp-protocol-version") !== version)
           throw new Error("Discovery version response mismatch");
-        validateCoordinationDiscovery(await response.json());
+        validateCoordinationDiscovery(await response.json(), version);
       },
     ],
     [
@@ -84,14 +107,14 @@ export async function runCoordinationDiscovery(target: string): Promise<Conforma
   const summary = { pass, fail: results.length - pass, skip: 0, total: results.length };
   return {
     schema_version: 1,
-    protocol_version: "grp/0.2",
+    protocol_version: `grp/${version}`,
     profile: "coordination-discovery",
     target,
     generated_at: new Date().toISOString(),
     vector_set_digest: `sha256:${createHash("sha256").update(JSON.stringify(vector)).digest("hex")}`,
     summary: { ...summary, target: summary, suite: { pass: 0, fail: 0, skip: 0, total: 0 } },
     results,
-    conformance_statement: `Passed ${pass}/${results.length} read-only discovery checks for grp/0.2. This is NOT base transport, coordination lifecycle, authorization or full protocol certification.`,
+    conformance_statement: `Passed ${pass}/${results.length} read-only discovery checks for grp/${version}. This is NOT base transport, coordination lifecycle, authorization or full protocol certification.`,
   };
 }
 function record(value: unknown): Record<string, unknown> {

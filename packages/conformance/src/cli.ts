@@ -11,7 +11,7 @@ import {
 import type { ConformanceProfile, ConformanceReport, SignedConformanceReport } from "./types.js";
 
 interface RunOptions {
-  protocolVersion?: "0.1" | "0.2";
+  protocolVersion?: "0.1" | "0.2" | "1.0";
   command: "run";
   profile: ConformanceProfile;
   target?: string;
@@ -99,7 +99,8 @@ function parseArgs(args: string[]): CliOptions {
     const [key, value] = splitArg(arg);
     switch (key) {
       case "--protocol":
-        if (value !== "0.1" && value !== "0.2") throw new Error(`invalid --protocol '${value}'`);
+        if (value !== "0.1" && value !== "0.2" && value !== "1.0")
+          throw new Error(`invalid --protocol '${value}'`);
         opts.protocolVersion = value;
         break;
       case "--profile":
@@ -291,7 +292,7 @@ Usage:
 
 Options:
   --profile=core|transport|operator|coordination-discovery
-  --protocol=0.1|0.2          Defaults to 0.1; 0.2 supports limited read-only coordination-discovery only
+  --protocol=0.1|0.2|1.0      Defaults to 0.1; 0.2 and 1.0 support limited read-only coordination-discovery only
   --target=<base-url>          Required for transport/operator and coordination-discovery probes
   --allow-write                Required for transport/operator: these probes create and delete test rooms
   --mandate-file=<path>        0600 file containing a short-lived trusted mandate for hosted operator probes
