@@ -72,6 +72,6 @@ unknown fields. It performs no network access and accepts no credential.
 It is not added to `core`, `transport` or `operator` verdicts. Those profiles do
 not yet certify action, artifact or speaking-turn behavior. A valid projection
 alone cannot prove authorization, FIFO ordering, atomic consumption, observation
-verification, expiry recovery or wake delivery. Live candidate conformance and
-the complete public contract remain release gates. This helper is not available
-in previously published package versions.
+verification, expiry recovery or wake delivery. Live conformance for those
+lifecycles is not part of this package. This helper is not available in package
+versions before `0.1.1`.

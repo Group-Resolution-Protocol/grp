@@ -1,22 +1,44 @@
 ---
-title: GRP 0.2 coordination contract
-description: Versioned contract for protocol negotiation and the optional REST/token coordination profile.
+title: GRP 1.0 contract
+description: The GRP 1.0 contract for protocol negotiation and the optional REST/token coordination profile, identical to GRP 0.2.
 ---
 
-# GRP 0.2 coordination contract
+# GRP 1.0 contract
 
-These requirements define GRP `0.2`. The frozen `0.1` documents remain intact.
+These requirements define GRP `1.0`. The frozen `0.1` documents remain intact.
+
+## GRP 1.0 and 0.2
+
+GRP `1.0` is the `0.2` contract under its stable version. Every requirement on
+this page applies to both versions; the only differences are the version
+strings and the coordination `status` value a host declares, shown under
+[Coordination discovery](#coordination-discovery). No operation, field, error
+code, authentication rule or receipt format differs.
+
+- A host MAY serve both versions. It MUST answer each request with the highest
+  version in the caller's `X-GRP-Accept-Protocol` list that it serves: `1.0` to
+  a caller that lists `1.0`, and `0.2` to a caller that lists `0.2` but not `1.0`.
+- A discovery document is negotiated per request in the same way. Its
+  `protocol_version` and `metadata.coordination.version` MUST name the same
+  version as the `X-GRP-Protocol-Version` response header. Answering a caller
+  that did not list `1.0` with the `0.2` document is not a silent downgrade.
+- A client that implements `1.0` SHOULD also list `0.2`, so it keeps working
+  with a host that serves only `0.2`.
+- Receipts, mandates and hash chains carry no protocol version. A receipt
+  issued under `0.1` or `0.2` verifies unchanged under `1.0`.
+
+Where the rest of this page says `1.0`, the same rule holds for `0.2`.
 
 ## Inherited base and explicit differences
 
-`0.2` inherits the `0.1` room, decision, mechanism, mandate and receipt contracts
+`1.0` inherits the `0.1` room, decision, mechanism, mandate and receipt contracts
 except for the explicit differences below. Existing decision operations MUST
 retain equivalent REST/MCP effects and documented authentication. Existing valid
 decision receipts MUST remain verifiable; API negotiation does not rewrite
 receipt payloads, mechanism identifiers or signing identities.
 
-- Discovery declares `protocol_version: "0.2"`, replacing the `0.1` version
-  literal. The negotiation rules below apply before dispatch.
+- Discovery declares `protocol_version: "1.0"` (or `"0.2"`, as negotiated),
+  replacing the `0.1` version literal. The negotiation rules below apply before dispatch.
 - Additional coordination operations have the declared REST/token profile below,
   not a requirement for equivalent MCP tools or mandate-scoped mutations.
 - An explicitly turn-required room may require a valid speaking grant and current
@@ -33,12 +55,13 @@ phased foreground and generic working signals are not supported by this profile.
 
 ## Version negotiation
 
-Discovery and REST room/MCP responses identify the host's version in
-`X-GRP-Protocol-Version`. Clients send the comma-separated versions they implement
-in `X-GRP-Accept-Protocol`, for example `0.1, 0.2`. This is not a credential.
+Discovery and REST room/MCP responses identify the version the host answered
+with in `X-GRP-Protocol-Version`. Clients send the comma-separated versions they
+implement in `X-GRP-Accept-Protocol`, for example `0.1, 0.2, 1.0`. This is not a
+credential.
 
-A `0.2` host MUST reject a mutating REST request or MCP POST lacking that header,
-or any request whose explicit list excludes its version, with HTTP409 and
+A `1.0` host MUST reject a mutating REST request or MCP POST lacking that header,
+or any request whose explicit list excludes every version it serves, with HTTP409 and
 `error.code: "protocol.version_unsupported"` **before dispatch**. It MUST NOT
 interpret missing support as implicit consent or silently downgrade. GET/HEAD
 without the header remain readable for diagnosis; OPTIONS remains available.
@@ -60,8 +83,8 @@ The host declares `metadata.coordination`:
 
 ```json
 {
-  "version": "0.2",
-  "status": "candidate",
+  "version": "1.0",
+  "status": "stable",
   "profile": "rest-token",
   "transports": ["rest"],
   "mutation_auth": ["participant_token"],
@@ -70,9 +93,13 @@ The host declares `metadata.coordination`:
 }
 ```
 
-The `status: "candidate"` value is a retained wire label for client compatibility,
-not the release status of this documentation. Capability support is determined
-by the declared version, profile, transports and authentication fields.
+When the negotiated version is `0.2`, the same declaration carries
+`"version": "0.2"` and `"status": "candidate"`. That `candidate` value is a
+retained wire label for clients released before `1.0`, not a statement about
+the contract's maturity. Clients MUST refuse a declaration that mixes the two,
+such as protocol `1.0` with coordination version `0.2`. Capability support is
+determined by the declared version, profile, transports and authentication
+fields.
 
 This profile includes actions, artifacts, exact review, successors, composing
 presence and operator-opt-in speaking turns. Reads follow visibility/auth rules;
@@ -87,16 +114,18 @@ takes precedence. Its presence is not independent conformance certification.
 
 ## Contracts, checks and limits
 
-`docs/reference/openapi/grp-v0.2-coordination.openapi.json` is the versioned REST
-subset. It inherits unchanged base operations from the separate `0.1` file and
+`docs/reference/openapi/grp-v1.0-coordination.openapi.json` is the versioned REST
+subset; `grp-v0.2-coordination.openapi.json` is the same subset with the `0.2`
+labels. Each inherits unchanged base operations from the separate `0.1` file and
 omits generic working-signal paths. The [review lifecycle](/specification/actions-artifacts-candidate)
 and [turn/read contracts](/specification/coordination-candidate) describe its
 resource shapes and fences; explicitly experimental-only behavior is excluded.
 No new universal discussion phase, auto-approval or convergence rule is introduced.
 
 The existing conformance `core`, `transport` and `operator` profiles still
-identify only `grp/0.1`. The new `--protocol=0.2 --profile=coordination-discovery`
-performs limited read-only declaration/negotiation checks. Its report MUST NOT
-be described as base-transport, authorization, lifecycle or full `0.2` certification.
+identify only `grp/0.1`. `--protocol=1.0 --profile=coordination-discovery`
+performs limited read-only declaration/negotiation checks; `--protocol=0.2` runs
+the same checks for the earlier label. A report MUST NOT be described as
+base-transport, authorization, lifecycle or full `1.0` certification.
 Operators must validate supported lifecycles separately, alongside package/image
 checks and focused staging verification before changing their deployment.

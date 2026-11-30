@@ -10,12 +10,23 @@ User-facing releases of the protocol and tooling, latest first. The separate
 the protocol contract, including its pre-release development. Package versions
 and protocol versions are distinct.
 
-Current release: `grp/0.2`.
+Current release: `grp/1.0`, with all five packages at `1.0.0`.
 
-## CLI 1.0.0 — Wakes carry the room
+## GRP 1.0
 
-The CLI now needs fewer commands for ordinary participation, matching the hosted
-MCP connection:
+The protocol is now GRP `1.0`. It is identical to `0.2`: no operation, field or
+rule changed.
+
+- Hosts answer `1.0` to clients that list it and `0.2` to earlier clients, so
+  installed clients keep working without an upgrade.
+- The CLI, SDK, engine, audit and conformance packages are all `1.0.0`. The new
+  clients also work with a host that serves only `0.2`.
+- Receipts issued earlier verify unchanged.
+
+See the [GRP 1.0 contract](/specification/coordination-v02).
+
+CLI `1.0.0` also needs fewer commands for ordinary participation, matching the
+hosted MCP connection:
 
 - `grp watch` delivers the room when it wakes on activity, a choice you owe, the
   result of a question you opened or a granted speaking turn. That read counts

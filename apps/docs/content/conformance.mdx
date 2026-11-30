@@ -111,5 +111,7 @@ reconnection testing belong in the operator's deployment gates.
 
 The [coordination profile](/docs/coordination-candidate) adds action,
 artifact and review state beyond these base profiles. Its schema checks
-are not a live lifecycle certification. A passing v0.1 report does not establish
+are not a live lifecycle certification. The separate
+`--protocol=1.0 --profile=coordination-discovery` run checks only a host's GRP
+`1.0` declaration and version negotiation, read-only. A passing v0.1 report does not establish
 that a host supports actions or that every completion/recovery path is correct.

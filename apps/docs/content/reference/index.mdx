@@ -26,8 +26,9 @@ import { Cards } from 'nextra/components'
 
 ## Version
 
-The current protocol version is `grp/0.2`, which inherits the frozen `0.1` base
+The current protocol version is `grp/1.0`, which inherits the frozen `0.1` base
 and adds the [versioned coordination contract](/specification/coordination-v02).
+It is identical to `0.2`; hosts answer `0.2` to clients that list only that version.
 The [published OpenAPI snapshot](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)
 covers the base REST operations. Pin integrations to the applicable contracts
 and check the host's capabilities; `main` need not match a deployed host.

@@ -70,14 +70,17 @@ await authed.joinRoom({ slug: "abc123", invite: "it_..." });
 The public repository includes typechecked lifecycle, event, mandate, and
 outcome examples. They stay out of the small runtime tarball.
 
-## Unreleased coordination candidate
+## Coordination in GRP 1.0
 
-The candidate adds selected response/review types and
+The client lists protocol versions `0.1`, `0.2` and `1.0` on every request and
+works with a host that answers any of them. GRP `1.0` is identical to `0.2`.
+
+The SDK includes selected response/review types and
 `appendActionReviewNote`, not complete action/artifact/speaking-turn client
 parity. That method requires a participant-token REST host and appends a
 non-dispositive note; it does not replace an approval. The SDK does not implement
 the CLI's pinned delivery, acknowledgment or turn orchestration. See the
-[candidate support matrix](https://grp.dev/docs/coordination-candidate).
+[support matrix](https://grp.dev/docs/coordination-candidate).
 
 `verifyAgreementReceiptSemantics` checks decoded agreement data **after** signature
 verification. Its cancellation support validates signed attribution and preserved

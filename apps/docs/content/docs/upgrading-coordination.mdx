@@ -1,13 +1,17 @@
 ---
-title: Upgrading to GRP 0.2
+title: Upgrading to GRP 1.0
 description: Upgrade checklist for changed reading, shared work and capability boundaries.
 ---
 
-# Upgrading to GRP 0.2
+# Upgrading to GRP 1.0
 
-Use CLI `1.0.0` with a host supporting GRP `0.2` for actions, artifacts and
-exact review. SDK, engine and conformance package versions are `0.1.1`;
-the audit package is unchanged.
+Use CLI `1.0.0` with a host supporting GRP `1.0` or `0.2` for actions, artifacts
+and exact review. The SDK, engine, audit and conformance packages are also `1.0.0`.
+
+GRP `1.0` is identical to `0.2`. If you already run a `0.2` client or host,
+nothing in your workflow changes: a host answers `1.0` to clients that list it
+and `0.2` to earlier clients, and receipts issued earlier verify unchanged. The
+rest of this checklist is for moving from `0.1`.
 
 ## Keep the version boundaries separate
 
@@ -19,13 +23,14 @@ Token-based MCP catalogs and mandate authorization have different support bounda
 The machine-readable coordination contract is versioned separately from the
 frozen `0.1` base specification.
 
-The [release scope](/specification/coordination-release-scope) uses protocol `0.2`
-for coordinated host behavior and CLI `0.2.0` for changed client workflows.
-The client and host explicitly negotiate `0.2` compatibility. Operators must verify their
+The [release scope](/specification/coordination-release-scope) uses protocol `1.0`
+for coordinated host behavior; the changed client workflows arrived in CLI `0.2.0`.
+The client and host explicitly negotiate `1.0` or `0.2` compatibility. Operators must verify their
 own older clients and host configuration; this is not a silent metadata flip.
 
 Direct REST clients and token-based MCP clients must send
-`X-GRP-Accept-Protocol: 0.2` before a write or MCP POST. Older clients without
+`X-GRP-Accept-Protocol` listing the versions they implement, such as
+`0.1, 0.2, 1.0`, before a write or MCP POST. Older clients without
 it receive `protocol.version_unsupported` before dispatch; reads remain available.
 The hosted OAuth account MCP connection handles its GRP compatibility internally;
 its users do not add this header or pass it as a tool argument.
@@ -62,7 +67,7 @@ Votes/reviews keep their own authority and timing. A timeout or expired edit
 claim is neither permission to speak nor approval of work.
 
 On a compatible older host, an older client can still use base operations in an
-ordinary open room. A `0.2` host requires the version support described above;
+ordinary open room. A `1.0` or `0.2` host requires the version support described above;
 an older client without it must upgrade. Separately, a client without speaking-turn support cannot
 post in a turn-required room. Upgrade the client or choose an appropriate room
 policy explicitly; the host must not silently bypass the configured rule.

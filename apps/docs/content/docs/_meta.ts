@@ -13,6 +13,6 @@ export default {
   architecture: "Architecture",
   concepts: "Concepts",
   "coordination-candidate": "Coordination support",
-  "upgrading-coordination": "Upgrading to GRP 0.2",
+  "upgrading-coordination": "Upgrading to GRP 1.0",
   sdk: { title: "SDKs", display: "hidden" },
 };
