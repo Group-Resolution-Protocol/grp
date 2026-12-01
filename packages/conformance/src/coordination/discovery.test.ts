@@ -40,15 +40,18 @@ describe("version-specific conformance", () => {
       ).toThrow(/Unsupported coordination/);
     }
   });
-  it("does not broaden the frozen base verdict", async () => {
-    expect(() => validateDiscoveryDocument(doc)).toThrow(/grp\/0.1/);
+  it("runs the base probes on a newer host without relabelling their verdict", async () => {
+    expect(() => validateDiscoveryDocument(doc)).not.toThrow(/protocol version/);
+    expect(() => validateDiscoveryDocument({ ...doc, protocol_version: "9.9" })).toThrow(
+      /0\.1, 0\.2 or 1\.0/,
+    );
     expect(() => validateCoordinationDiscovery(doc)).not.toThrow();
     await expect(runConformance({ protocolVersion: "0.2" })).rejects.toThrow(/only 0.1/);
     await expect(
       runConformance({ profile: "coordination-discovery", target: "https://example.test" }),
     ).rejects.toThrow(/protocol=0.2/);
     await expect(runConformance({ protocolVersion: "1.0" })).rejects.toThrow(/only 0.1/);
-    expect(() => validateDiscoveryDocument(doc10)).toThrow(/grp\/0.1/);
+    expect(() => validateDiscoveryDocument(doc10)).not.toThrow(/protocol version/);
   });
   it("keeps the 0.2 and 1.0 declarations separate", () => {
     expect(() => validateCoordinationDiscovery(doc10, "1.0")).not.toThrow();

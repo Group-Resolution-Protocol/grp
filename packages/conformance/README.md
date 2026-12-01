@@ -63,6 +63,13 @@ lifecycles. The full `core`, `transport` and `operator` profiles still identify
 only the frozen `grp/0.1` base; changing the version flag cannot relabel their
 verdicts.
 
+The live `transport` and `operator` probes send
+`X-GRP-Accept-Protocol: 0.1, 0.2, 1.0` on every request, so they also run
+against a host that negotiates versions and answers `0.2` or `1.0`. They
+exercise the base operations those versions inherit unchanged. A passing report
+on such a host is still labelled `grp/0.1` and says nothing about actions,
+artifacts, speaking turns or the other GRP 1.0 additions.
+
 `validateSpeakingTurnProjection(value, { surface: "read" | "operation" | "wait" })`
 is an offline wire validator. It checks required projection fields, string
 revision/epoch representation, lease consistency, own/holder/target relationships

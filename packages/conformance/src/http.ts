@@ -1,8 +1,26 @@
+/**
+ * Every protocol version these probes can speak. A host that negotiates
+ * versions refuses a write that does not name one it serves, so each live
+ * probe sends this list and lets the host choose.
+ */
+export const GRP_ACCEPT_PROTOCOL = "0.1, 0.2, 1.0";
+export const GRP_ACCEPT_PROTOCOL_HEADER = "x-grp-accept-protocol";
+
+/** Add the version list to a probe's request headers; a caller's own value wins. */
+export function withAcceptProtocol(headers?: RequestInit["headers"]): Headers {
+  const merged = new Headers(headers);
+  if (!merged.has(GRP_ACCEPT_PROTOCOL_HEADER)) {
+    merged.set(GRP_ACCEPT_PROTOCOL_HEADER, GRP_ACCEPT_PROTOCOL);
+  }
+  return merged;
+}
+
 export interface RateLimitRetryOptions {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   maxRetries?: number;
-  requestTimeoutMs?: number;
+  /** Per-attempt timeout; `null` keeps the caller's own signal instead. */
+  requestTimeoutMs?: number | null;
   maxRetryAfterMs?: number;
 }
 
@@ -27,13 +45,15 @@ export async function fetchWithRateLimitRetry(
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
-  const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const requestTimeoutMs =
+    options.requestTimeoutMs === undefined ? DEFAULT_REQUEST_TIMEOUT_MS : options.requestTimeoutMs;
   const maxRetryAfterMs = options.maxRetryAfterMs ?? DEFAULT_MAX_RETRY_AFTER_MS;
 
   for (let attempt = 0; ; attempt += 1) {
     const response = await fetchImpl(input, {
       ...init,
-      signal: AbortSignal.timeout(requestTimeoutMs),
+      headers: withAcceptProtocol(init.headers),
+      ...(requestTimeoutMs === null ? {} : { signal: AbortSignal.timeout(requestTimeoutMs) }),
     });
     if (response.status !== 429 || attempt >= maxRetries) return response;
 
