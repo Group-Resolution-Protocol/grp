@@ -28,7 +28,7 @@ jobs:
       - name: Scan the complete candidate tree
         run: /tmp/gitleaks dir --redact --verbose --no-banner --max-target-megabytes 20 .
       - name: Scan complete reachable Git history
-        run: /tmp/gitleaks git --redact --no-banner --max-target-megabytes 20 .
+        run: /tmp/gitleaks git --redact --verbose --no-banner --max-target-megabytes 20 .
 
   repository-boundary:
     runs-on: ubuntu-latest
