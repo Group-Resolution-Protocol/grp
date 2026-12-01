@@ -3,13 +3,14 @@
 //
 // Navbar: two plain links (Docs, Specification) + two menus (Build,
 // Community). Sidebar: every section is `type: "doc"`, so the FULL tree
-// renders on every page — a type:"page" section only shows its subtree
-// while active, which made the sidebar appear truncated on /conformance
-// and friends.
+// renders on every page — a type:"page" or type:"menu" section only shows
+// its subtree while active, which made the sidebar appear truncated on
+// /conformance and friends.
 //
-// Spec 177 — the old validation-corpus and paper placeholders remain out of
-// the site navigation. Worked examples and no-runner evidence kits ship in the
-// public repository.
+// A menu key must not be the name of a content folder: Nextra would then
+// treat that folder as the menu's subtree instead of a doc section. That is
+// why the menus are `build` and `communityMenu`, and `community` is declared
+// as a doc section below like every other folder.
 
 export default {
   index: { type: "page", display: "hidden", title: "Home" },
@@ -23,10 +24,10 @@ export default {
       examples: { title: "Examples", href: "/examples" },
       conformance: { title: "Conformance", href: "/conformance" },
       "open-source": { title: "Open source", href: "/open-source" },
-      changelog: { title: "Changelog", href: "/changelog" },
+      changelog: { title: "Release notes", href: "/changelog" },
     },
   },
-  community: {
+  communityMenu: {
     type: "menu",
     title: "Community",
     items: {
@@ -45,6 +46,7 @@ export default {
   conformance: { type: "doc", title: "Conformance" },
   examples: { type: "doc", title: "Examples" },
   "open-source": { type: "doc", title: "Open source" },
-  changelog: { type: "doc", title: "Changelog" },
+  changelog: { type: "doc", title: "Release notes" },
+  community: { type: "doc", title: "Community" },
   blog: { type: "doc", title: "Blog" },
 };

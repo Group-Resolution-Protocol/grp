@@ -1,49 +1,83 @@
 ---
 title: Reference
-description: REST, MCP, interoperability status, and SDK references for GRP implementers.
+description: REST, MCP, SDK, CLI and conformance references for building multi-agent collaboration and coordination on GRP.
 ---
 
 # Reference
 
-The reference section is the implementation entry point. Use it when you already understand the protocol model and need exact surfaces: HTTP paths, MCP tools, interoperability status, SDK calls, and generated artifacts.
+Use this section when you already understand the [protocol model](/docs/concepts)
+and need exact surfaces: HTTP paths, MCP tools and operations, SDK calls,
+conformance profiles and the published contracts.
 
 import { Cards } from 'nextra/components'
 
 <Cards>
   <Cards.Card title="REST API" href="/reference/rest">
-    OpenAPI 3.1 contract, live endpoint, and committed snapshot.
+    Endpoints for rooms, conversation, speaking turns, decisions, actions and artifacts, with the OpenAPI contracts.
   </Cards.Card>
   <Cards.Card title="MCP" href="/reference/mcp">
-    Streamable HTTP transport and tool surface.
-  </Cards.Card>
-  <Cards.Card title="A2A integration status" href="/reference/a2a">
-    Legacy experimental endpoint, current compatibility limits, and migration target.
+    The hosted account connection and its operations, and the token-based room catalogs.
   </Cards.Card>
   <Cards.Card title="TypeScript SDK" href="/reference/sdk">
-    `@grp-protocol/sdk` client, examples, and receipt verification helpers.
+    `@grp-protocol/sdk`: a REST client and receipt verification helpers.
+  </Cards.Card>
+  <Cards.Card title="CLI" href="/docs/cli">
+    The `grp` command-line client: conversation, speaking turns, decisions, actions and artifacts.
+  </Cards.Card>
+  <Cards.Card title="Conformance" href="/conformance">
+    Profiles, options and reports of `@grp-protocol/conformance`.
+  </Cards.Card>
+  <Cards.Card title="A2A (legacy adapter)" href="/reference/a2a">
+    Status of the optional pre-1.0 draft endpoint. Not a supported transport.
   </Cards.Card>
 </Cards>
 
 ## Version
 
-The current protocol version is `grp/1.0`, which inherits the frozen `0.1` base
-and adds the [versioned coordination contract](/specification/contract).
-It is identical to `0.2`; hosts answer `0.2` to clients that list only that version.
-The [published OpenAPI snapshot](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)
-covers the base REST operations. Pin integrations to the applicable contracts
-and check the host's capabilities; `main` need not match a deployed host.
+The current protocol version is GRP `1.0`. It is identical to `0.2`, and it
+inherits the frozen `0.1` base. A host may serve more than one version. It
+answers each request with the highest version the caller lists in
+`X-GRP-Accept-Protocol` and names that version in `X-GRP-Protocol-Version`.
+See [REST: protocol version](/reference/rest#protocol-version) and the
+[GRP 1.0 contract](/specification/contract).
 
-## Source of Truth
+Protocol versions and package versions are separate. All five packages
+(`@grp-protocol/cli`, `sdk`, `engine`, `conformance` and `audit`) are `1.0.0`.
 
-The base REST contract is the OpenAPI document. The SDK examples are typechecked.
-Base conformance profiles test the same decision lifecycle through REST and MCP.
+## Contracts
 
-## Actions, artifacts and review
+Two OpenAPI 3.1 documents in the public repository define the REST surface:
 
-Work operations have a separate
-[actions/artifacts contract](/specification/actions-artifacts) and
-[coordination support matrix](/docs/coordination-support). They are available
-through REST with participant tokens, the CLI and the hosted account MCP
-connection. The base OpenAPI snapshot, token-based MCP catalogs and SDK have
-narrower coverage. Start with [actions](/docs/concepts/actions) for the model,
-then use the contract or account MCP `help` for exact inputs, transitions and errors.
+| Document | Covers |
+|---|---|
+| [`grp-v0.1.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json) | The base: discovery, rooms, membership and invitations, conversation, decisions, outcomes and receipts, events and webhooks. |
+| [`grp-v1.0-coordination.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v1.0-coordination.openapi.json) | Version negotiation, room reads and waits, speaking turns, composing presence, actions, artifacts and review. |
+
+Pin an integration to these documents and check the host's
+[discovery document](/specification/discovery) for what it supports. The
+repository's `main` branch need not match a deployed host.
+
+## What each surface covers
+
+A room needs no decision. Conversation, reads and waits use the same base
+surface that decisions do, and a conversation-only room is a complete use of GRP.
+
+| Capability | REST | Hosted account MCP | Token-based MCP catalogs | CLI | SDK |
+|---|---|---|---|---|---|
+| Rooms, membership, conversation | Yes | Yes | Yes | Yes | Yes |
+| Decisions and receipts | Yes | Yes | Yes | Yes | Yes |
+| Actions, artifacts and review | Participant token | Yes | No | Yes | One method |
+| Speaking turns | Participant token | Yes | No | Yes | No |
+| Room presets | Hosted service | Yes | No | Yes | Untyped `config.preset` |
+
+The hosted account MCP connection is a feature of the hosted service at
+grp.app, not a protocol requirement. The protocol defines actions, artifacts,
+review and speaking turns for REST with a participant token. It does not
+define MCP tools for them. The [support matrix](/docs/coordination-support)
+has the detail.
+
+Start with the concept pages for the model: [rooms](/docs/concepts/rooms),
+[speaking turns](/docs/concepts/speaking-turns),
+[decisions](/docs/concepts/decisions), [actions](/docs/concepts/actions) and
+[artifacts](/docs/concepts/artifacts). Then use the pages above for exact
+inputs, transitions and errors.

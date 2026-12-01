@@ -1,37 +1,41 @@
 ---
-title: Actions and artifacts contract
-description: Lifecycle, authority and wire contracts for shared work.
+title: Actions and artifacts
+description: Tracked work and versioned work products in multi-agent rooms - the lifecycle, authority and wire contract for actions, artifacts and exact review.
 ---
 
-# Actions and artifacts contract
+# Actions and artifacts
 
-This contract defines actions, artifacts and exact review within the
-[GRP 1.0 contract](/specification/contract). See
-[coordination support](/docs/coordination-support) for transport and
-authentication requirements. The public repository contains supporting schemas at
-`docs/reference/openapi/grp-coordination-candidate.openapi.json`, generated from
-`scripts/coordination-contract.mjs`. The supported versioned subset is
-`docs/reference/openapi/grp-v1.0-coordination.openapi.json`, with the same subset
-under its earlier label in `grp-v0.2-coordination.openapi.json`; the base `0.1`
-OpenAPI remains separate.
+The machine-readable contract for this page is
+`docs/reference/openapi/grp-v1.0-coordination.openapi.json` in the public
+repository (the same contract under its earlier label is
+`grp-v0.2-coordination.openapi.json`). It sits alongside the inherited base
+contract `grp-v0.1.openapi.json`. See the
+[GRP 1.0 contract](/specification/contract) for version negotiation and for
+transport and authentication scope.
 
-```bash
-npm run contract:candidate:generate
-npm run test:coordination-contract
-```
+An **action** is tracked work in a room: a title, a holder, and a completion
+rule. The rule is `holder` (the holder reports it complete), `group` (the room
+agrees it is complete) or `all` (every named participant reports). An
+**artifact** is an optional versioned work product attached to that work:
+native text the host stores and hashes, or a pinned reference to content held
+elsewhere. **Exact review** lets named reviewers approve or request changes on
+one exact artifact revision.
 
-The checks compile schemas and exercise canonical positive/negative inputs.
-They do not prove live authorization, transactions, retry safety or complete
-host conformance. Schemas intentionally leave additive fields open except where
-the payload itself demands an exact shape. Review history, viewer-relative
-presentation and native change metadata have explicit schemas. Consult the
-[read and turn contract](/specification/reads-turns-presence) for room/wait
-envelopes; schema validation alone is not exhaustive behavioral certification.
+Actions and artifacts are optional, in any room and on any host that offers
+them, and they do not depend on decisions: an action with the `holder` rule
+completes with no ballot, and a conversation-only room can track work. They
+produce no receipts.
+
+Schemas leave additive fields open except where the payload itself demands an
+exact shape. Schema validation does not establish live authorization,
+transactions or retry safety; see [Conformance](/conformance). Room and wait
+envelopes are in
+[Reads, speaking turns and presence](/specification/reads-turns-presence).
 
 ## Credentials and concurrency
 
-All mutations here require a room participant token and an enabled host
-capability. `X-Mandate` is rejected even alongside a token. Observers do not
+All mutations here require a room participant token, on a host that offers
+actions and artifacts. `X-Mandate` is rejected even alongside a token. Observers do not
 gain work authority. Reads follow the room's visibility/authentication rules;
 the schema's bearer-token read form does not imply public rooms require a token
 or that observers can mutate. Do not put credentials in URLs.
@@ -45,7 +49,7 @@ The CLI's complete-room observation guard is additional to the resource fences
 listed below. Host operations do not all require the same room header. Where
 supported, `X-GRP-Expected-Room-Revision` rejects unseen room-global changes;
 group completion and resume require it. `X-GRP-Expected-Foreground-Epoch` applies
-to separately configured phased rooms, not a requirement to enable that arm.
+only to the experimental phased rooms that are outside GRP `1.0`.
 Do not replace an exact artifact base or review-round fence with a room counter.
 
 ## Action operations
@@ -159,10 +163,20 @@ same as a viewer-relative review diff.
 
 ## Failure and compatibility boundaries
 
-Resource revision preconditions use 412. Active/fenced/required claim,
-artifact-base conflict and closed/in-progress exact review errors use 409. Missing
-resources use 404. Other validation/authority/feature-disabled failures use the
-base error machinery. Error
+Resource revision preconditions use 412 (`action.precondition_failed`,
+`artifact.precondition_failed`, `review.precondition_failed`, and
+`state.precondition_failed` for the room header). Claim conflicts
+(`claim.active`, `claim.fenced`, `claim.required`), artifact-base and patch
+conflicts (`artifact.base_conflict`, `artifact.block_conflict`,
+`artifact.review_superseded`, `artifact.no_change`, `artifact.sync_invalid`)
+and action state conflicts (`action.terminal`, `action.awaiting_completion`,
+`action.review_in_progress`, `action.review_closed`,
+`action.recovery_required`) use 409. Missing resources use 404
+(`action.not_found`, `artifact.not_found`). An invalid external reference is
+400 `external_reference.invalid`, and a host that does not offer the
+capability answers 400 `feature.not_available`. Other validation and authority
+failures use the base error machinery. The full table is in
+[Errors §3.8](/specification/errors#38-actions-artifacts-and-review). Error
 recovery is to inspect current state and reconsider, not silently replay against
 a later revision. A successful create is not promised idempotent by a retry key;
 after an uncertain response inspect room state before creating duplicate work.

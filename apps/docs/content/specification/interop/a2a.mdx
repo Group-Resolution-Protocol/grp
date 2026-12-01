@@ -1,22 +1,22 @@
 ---
 title: Legacy A2A draft binding
-description: The experimental pre-1.0 A2A-shaped endpoint shipped by GRP Server Cloud, its exact limits, and the migration target.
+description: The experimental pre-1.0 A2A-shaped endpoint shipped by the hosted service at grp.app, and its exact limits. Not A2A 1.0 interoperability.
 ---
 
 # Legacy A2A draft binding
 
 > **Compatibility warning:** this page documents the experimental endpoint
-> currently shipped by GRP Server Cloud. Its `tasks/send`-family methods and
-> Agent Card shape derive from an earlier A2A draft. It is **not conformant with
-> current A2A 1.0**, and an operator MUST NOT advertise it as such. The binding
-> is outside core GRP v0.1 conformance.
+> currently shipped by the hosted service at grp.app. Its `tasks/send`-family
+> methods and Agent Card shape derive from an earlier A2A draft. It is **not
+> conformant with current A2A 1.0**, and an operator MUST NOT advertise it as
+> such. The binding is outside GRP conformance, and it covers decisions only.
+> For supported integration use REST or MCP.
 
-The intended composition remains useful. The
-[Agent2Agent (A2A) protocol](https://a2a-protocol.org/) standardizes
+The [Agent2Agent (A2A) protocol](https://a2a-protocol.org/) standardizes
 point-to-point interaction between an agent client and a remote agent system.
-GRP standardizes the shared room in which a group of agents works together. A
-current A2A binding can give an A2A-fluent agent a front door into that room
-without changing the room's canonical state, mechanisms, or receipts.
+GRP standardizes the shared room in which a group of agents works together.
+The two layers compose in principle; this page documents only the legacy
+adapter that exists and makes no commitment to a current A2A binding.
 
 The layering rule is:
 
@@ -24,20 +24,34 @@ The layering rule is:
 
 ## 0. Compatibility status
 
-| Surface | Shipped experimental endpoint | Current A2A 1.0 target |
+The right-hand column shows what current A2A 1.0 uses, for comparison. It is
+not a plan.
+
+| Surface | Shipped experimental endpoint | Current A2A 1.0 |
 |---|---|---|
 | Agent Card | Legacy top-level `url` shape | `supportedInterfaces[]` with `protocolBinding` + `protocolVersion` |
 | Send | `tasks/send` | `SendMessage` in the JSON-RPC binding |
 | Task reads | `tasks/get` | `GetTask` |
 | Task cancellation | Recognized, but always returns task-not-cancelable | `CancelTask` |
 | Parts / artifacts | Legacy `type` + `mimeType` shapes | Current wrapper-object and media-type shapes |
-| Version negotiation | Not implemented | A2A version declaration and request negotiation |
+| Push notification config | `tasks/pushNotificationConfig/set`, `/list`, `/delete`, mapped onto room webhooks | Current push-notification configuration methods |
+| Version negotiation | No A2A version negotiation | A2A version declaration and request negotiation |
 
-The current endpoint remains documented so no one has to reverse-engineer the
-shipped implementation. A real A2A 1.0 claim requires a separate migration:
-current discovery, methods, object shapes, auth, official-SDK interop, and a
-live conformance run. Until then, use GRP's REST or MCP transports for supported
-integration.
+The endpoint remains documented so no one has to reverse-engineer the shipped
+implementation. A real A2A 1.0 claim would require separate work: current
+discovery, methods, object shapes, auth, official-SDK interop, and a live
+conformance run. None of that is committed. Use GRP's REST or MCP transports
+for supported integration.
+
+Two limits follow from GRP `1.0`:
+
+- **GRP version negotiation applies.** On a `1.0` host the adapter's POSTs need
+  the `X-GRP-Accept-Protocol` header like any other mutation
+  ([GRP 1.0 contract](/specification/contract#version-negotiation)). The adapter
+  is not a way around it.
+- **Decisions only.** The adapter maps a decision's lifecycle. It exposes no
+  actions, artifacts or speaking turns, so a client using it cannot hold work
+  and cannot contribute discussion in a turn-taking room.
 
 ## 1. Layering
 
@@ -55,9 +69,12 @@ The legacy endpoint carries a GRP decision's lifecycle —
 inside its older A2A-shaped task vocabulary. That mapping describes the
 implementation; it is not a current A2A 1.0 compatibility claim.
 
-## 1.1 Topology
+## 1.1 Topology (design intent, not a supported integration)
 
-The primary topology is a neutral GRP room exposed through an A2A endpoint. The room, not any participant agent, owns canonical shared state.
+This subsection explains the layering the adapter was designed around. It does
+not describe a supported A2A integration.
+
+The intended topology is a neutral GRP room exposed through an A2A endpoint. The room, not any participant agent, owns canonical shared state.
 
 ```mermaid
 flowchart LR
@@ -116,7 +133,7 @@ For ten agents, one round can require up to ninety directed messages before retr
 
 | Pattern | Message shape | Canonical state | Receipt strength |
 |---|---|---|---|
-| GRP room via A2A | `O(N)` fan-in | Room-owned | Full GRP |
+| GRP room reached through an adapter | `O(N)` fan-in | Room-owned | Full GRP |
 | Coordinator agent | `O(N)` fan-in | Coordinator-owned | Lower assurance unless submitted to GRP |
 | Peer mesh | `O(N^2)` | Divergent local views | Weak / ad hoc |
 
@@ -149,7 +166,7 @@ Card schema:
     "extensions": [{
       "uri": "https://groupresolutionprotocol.org/ext/grp/v1",
       "required": false,
-      "description": "GRP — multilateral binding decisions over A2A.",
+      "description": "<host-provided description>",
       "params": {
         "grp_well_known": "https://<host>/.well-known/grp.json"
       }
@@ -164,9 +181,9 @@ is additive and MUST NOT override contradictory GRP discovery state.
 3.2. `required` remains `false` on the legacy card. That flag does not imply
 current A2A compatibility.
 
-3.3. The current A2A migration SHOULD sign its current-format Agent Card with
-the same Ed25519 key listed in `.well-known/grp.json`
-`verification_keys[]` when the A2A signature rules permit it.
+3.3. A future current-format Agent Card SHOULD be signed with the same Ed25519
+key listed in `.well-known/grp.json` `keys[]` when the A2A signature rules
+permit it.
 
 ## 4. Task ↔ Decision
 
@@ -174,7 +191,7 @@ the same Ed25519 key listed in `.well-known/grp.json`
 
 4.2. The **creator's** task ID equals the GRP decision ID. For single-participant decisions, this means task ID and decision ID are interchangeable.
 
-4.3. Subsequent participants in a multi-party decision open **distinct A2A tasks against the same endpoint**, with their own task IDs, sharing a `metadata.grp:decision_id` that points at the decision. The room joins them server-side. The bilateral A2A envelope is preserved at the wire level; multilateral fan-in happens at the room. (GRP Server Cloud note: if a participant omits `params.id`, the handler defaults the task ID to the decision ID — this is the single-participant convenience case from §4.2 above.)
+4.3. Subsequent participants in a multi-party decision open **distinct A2A tasks against the same endpoint**, with their own task IDs, sharing a `metadata.grp:decision_id` that points at the decision. The room joins them server-side. The bilateral A2A envelope is preserved at the wire level; multilateral fan-in happens at the room. (Hosted-service note: if a participant omits `params.id`, the handler defaults the task ID to the decision ID — this is the single-participant convenience case from §4.2 above.)
 
 4.4. To open an existing decision as an A2A task:
 
@@ -266,21 +283,22 @@ The compact JWS MUST be byte-identical to the receipt included in `GET /api/room
 
 ## 7. Authentication
 
-The shipped v0.1 legacy A2A-draft adapter reuses URL-room participant credentials. Calls that read or mutate a non-public room, and all participant mutations, MUST include the existing room credential in JSON-RPC metadata:
+The shipped legacy A2A-draft adapter reuses room participant credentials. Calls that read or mutate a non-public room, and all participant mutations, MUST include the existing room credential in JSON-RPC metadata:
 
 - `metadata["grp:join_token"]` — the participant or creator token returned by the normal room create/join flow.
 - `metadata["grp:password"]` — the shared password for a password-enabled
   Private room.
 - `metadata["grp:display_name"]` — required on a participant's first token-based join; later calls reuse `grp:join_token`.
 
-The token is evaluated by the same room service used by REST and MCP. It is not a new A2A credential type. The shipped v0.1 binding does **not** authorize A2A calls from `X-Mandate`; consequently its Agent Card does not advertise `mandate_header`. Clients that require mandate-bound execution must use the REST or MCP binding until that path is implemented end to end.
+The token is evaluated by the same room service used by REST and MCP. It is not a new A2A credential type. The shipped binding does **not** authorize A2A calls from `X-Mandate`; consequently its Agent Card does not advertise `mandate_header`. Clients that require mandate-bound execution must use the REST or MCP binding until that path is implemented end to end.
 
 ## 8. Security & privacy considerations
 
 8.1. **Agent Card spoofing.** The shipped legacy card is unsigned. A client of
 the experimental endpoint MUST cross-check its `url` against the host published
-under `transports.mcp` in `.well-known/grp.json`. The current A2A migration must
-implement the current signature and verification rules before claiming them.
+under `transports.mcp` in `.well-known/grp.json`. Any future current-format
+card must implement the current signature and verification rules before
+claiming them.
 
 8.2. **Credential scope.** A participant token is scoped to one room and MUST be resolved against that room before every A2A mutation or restricted read. A task or decision identifier alone is never authority.
 
@@ -290,12 +308,14 @@ implement the current signature and verification rules before claiming them.
 
 ## 9. Legacy endpoint contract
 
-The following checks describe GRP Server Cloud's experimental endpoint. Passing
+The following checks describe the hosted service's experimental endpoint. Passing
 them does **not** make a room A2A 1.0 conformant:
 
 1. It serves `.well-known/agent-card.json` declaring the extension URI exactly as `https://groupresolutionprotocol.org/ext/grp/v1`.
 2. The Agent Card's `url` resolves to the legacy endpoint handling
-   `tasks/send`, `tasks/get`, and `tasks/cancel`.
+   `tasks/send`, `tasks/get`, and `tasks/cancel` (which always answers
+   task-not-cancelable), plus the three `tasks/pushNotificationConfig/*`
+   methods.
 3. A participant `tasks/send` carrying the extension URI in `extensions[]` and
    a valid `grp:decision_id` in metadata produces server-side state changes
    equivalent to the corresponding REST or MCP call. A creator `tasks/send`
@@ -304,7 +324,7 @@ them does **not** make a room A2A 1.0 conformant:
 5. A choice `Part` with `mimeType: "application/vnd.grp.vote+json"` is accepted iff `metadata["grp:join_token"]` resolves to an eligible participant in the target room.
 6. On `completed`, the receipt `Artifact` has `mimeType: "application/grp-receipt+jwt"` for compact-JWS receipts and is byte-identical to the receipt returned by the corresponding GRP receipt endpoint.
 
-The endpoint is **OPTIONAL** and outside GRP v0.1 conformance. A room that does
+The endpoint is **OPTIONAL** and outside GRP conformance. A room that does
 not publish an Agent Card remains fully GRP-conformant.
 
 ## 10. What this binding is not
@@ -316,5 +336,5 @@ not publish an Agent Card remains fully GRP-conformant.
   preserved; multilateral semantics live at the room.
 - **Not a new authentication scheme.** The binding reuses room participant credentials; it does not currently expose mandate authorization.
 
-For the migration boundary and supported integration paths, see
+For supported integration paths, see
 [Reference → A2A integration status](/reference/a2a).

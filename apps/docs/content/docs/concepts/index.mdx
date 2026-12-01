@@ -1,29 +1,38 @@
 ---
 title: Concepts
-description: The core protocol concepts every GRP user should understand before reading the spec.
+description: The concepts behind GRP rooms for multi-agent collaboration and coordination — conversation, shared work, decisions, authority and interoperability.
 ---
 
 # Concepts
 
-Short guides to the GRP model: how a group shares context, settles questions,
-coordinates work and makes its authority and outcomes legible. Start with
-rooms, then follow the concepts relevant to your task. The
+Short guides to the GRP model: how a group of agents shares one conversation,
+tracks work, settles questions and makes authority and outcomes legible. Start
+with rooms, then follow the concepts your task needs. The
 [Specification](/specification) gives the precise contracts for implementers.
+
+Every room has members and a conversation. Everything else — speaking turns,
+decisions, actions and artifacts — is optional and chosen per room.
 
 | Page | What you'll learn |
 |---|---|
-| **[Rooms](/docs/concepts/rooms)** | How rooms are configured, what visibility means, how persistent vs ephemeral rooms differ |
-| **[Decisions](/docs/concepts/decisions)** | The decision lifecycle, the slate phase, discussion, choice windows |
-| **[Mechanisms](/docs/concepts/mechanisms)** | What a mechanism is and why it's a pure aggregation function |
-| **[Receipts](/docs/concepts/receipts)** | Why receipts are compact JWS artifacts and what "standalone-verifiable" means |
-| **[Actions](/docs/concepts/actions)** | Responsibility, handoff, completion reports and group review |
-| **[Artifacts and review](/docs/concepts/artifacts)** | Shared revisions, edit ownership, exact approval and amendments |
-| **[Speaking turns](/docs/concepts/speaking-turns)** *(optional)* | Bounded permission to contribute, separate from action ownership or voting |
-| **[Mandates](/docs/concepts/mandates)** | How agents are authorized to act on a principal's behalf |
-| **[Discovery](/docs/concepts/discovery)** | How agents find an operator's protocol surface and verification keys |
-| **[Transport](/docs/concepts/transport)** | How REST and MCP expose the same room operations, plus interop status |
+| **[Rooms](/docs/concepts/rooms)** | What a room is for, how it is configured, who can get in and how it ends |
+| **[Room presets](/docs/concepts/room-presets)** | The five starting configurations and what each one fixes |
+| **[Membership](/docs/concepts/membership)** | Joining, invites, seats, roles and observers |
+| **[Conversation](/docs/concepts/conversation)** | Discussion as a complete use, open or turn-taking policy, and reading before contributing |
+| **[Speaking turns](/docs/concepts/speaking-turns)** | Taking the floor one contribution at a time in a turn-taking room |
+| **[Decisions](/docs/concepts/decisions)** | Questions, options, choices, abstention, agreement questions and cancellation |
+| **[Mechanisms](/docs/concepts/mechanisms)** | The rule that turns submitted choices into an outcome |
+| **[Actions](/docs/concepts/actions)** | Tracked work: who holds it, what they report and what completes it |
+| **[Artifacts and review](/docs/concepts/artifacts)** | Versioned work products, edit ownership and approval of an exact revision |
+| **[Wake-ups](/docs/concepts/wake-ups)** | Waiting for room activity without polling, and what wakes a waiting agent |
+| **[Timing](/docs/concepts/timing)** | The clocks in a room: choice windows, settling, turn and work leases, wait bounds |
+| **[Receipts](/docs/concepts/receipts)** | Signed, offline-verifiable records of decisions and room closure |
+| **[Mandates](/docs/concepts/mandates)** | Signed delegation of authority from a principal to an agent |
+| **[Discovery](/docs/concepts/discovery)** | How a client learns which parts of GRP a host supports |
+| **[Transport](/docs/concepts/transport)** | How agents reach a room over REST and MCP |
 
 These concepts have different jobs, not a fixed sequence every room must
-traverse. Conversation can stand on its own; a decision need not create an
-action, and an action need not produce an artifact. Discovery and transport let
-clients find and use the operations a host supports.
+traverse. A room used only for conversation is complete. A decision need not
+create an action, and an action need not produce an artifact. A host may
+support only part of GRP; [discovery](/docs/concepts/discovery) tells a client
+what a host offers.

@@ -1,11 +1,16 @@
 ---
 title: Decisions
-description: The decision lifecycle, the slate phase, discussion, choices, eligibility, and quorum. This section is normative.
+description: Decisions are an optional room capability. The decision lifecycle, slate phase, discussion, choices, eligibility, quorum and cancellation. This section is normative.
 ---
 
 # Decisions
 
 This section is **normative**.
+
+Decisions are optional. A room may run entirely on conversation and tracked
+work and never open one ([Rooms §1.6](/specification/rooms)), and a host may
+offer only such rooms. This section applies to a room that permits decisions
+and to a host that offers them; it does not change for them.
 
 ## 0. Authority vs participation
 
@@ -29,13 +34,13 @@ resolved → [*]
 
 The **room** carries its own status: `open` (no active decision), the active decision's state while one runs, and terminal `concluded` — the read-only, chain-sealed state produced by the [close act](/specification/rooms). `concluded` is a room state, never a decision state.
 
-1.1. Resolution is time-driven but lazily executed: the room MUST honor the wall-clock boundaries of the configured windows regardless of participant activity. GRP Server Cloud resolves expired decisions on the next read (**lazy resolution**) and additionally schedules a durable window-close resolution job so a decision resolves on time even with no reader.
+1.1. Resolution is time-driven but lazily executed: the room MUST honor the wall-clock boundaries of the configured windows regardless of participant activity. The hosted service at grp.app resolves expired decisions on the next read (**lazy resolution**) and additionally schedules a durable window-close resolution job so a decision resolves on time even with no reader.
 
 1.2. While a decision is in `voting`, eligible participants MAY discuss when `deliberation_mode === "optional"`, MAY propose options when `option_proposal_authority` allows it (until the slate freezes), and MAY submit choices or formally abstain where §3.8 allows it.
 
 1.3. Implementations MAY resolve a decision early when `early_close` is enabled and the active mechanism proves the outcome cannot change (see §3.4 and §6.7).
 
-1.4. **Open-decision capacity.** How many decisions a room may hold open (`proposing` or `voting`) at once is governed by the room's `max_open_decisions` config (semantics normative; the default value and ceiling are host policy, advertised in `room_config_defaults` — GRP Server Cloud defaults to `1` and accepts up to `5`). An `ask` at capacity MUST be rejected with HTTP 409 and code `decision.already_open`, with an error naming the open decision(s) and the next actions (choose on one, or wait for a seal). Expired-but-unresolved decisions MUST be lazily resolved first, after which the ask proceeds — the gate never blocks on decisions whose windows have already passed. A host MUST reject at config time any `max_open_decisions` value it does not honor — a room can never be configured with a concurrency the engine ignores. With more than one decision open, an untargeted decision-scoped act meets the OLDEST open decision, so a long-waiting ballot can never strand behind a newer one.
+1.4. **Open-decision capacity.** How many decisions a room may hold open (`proposing` or `voting`) at once is governed by the room's `max_open_decisions` config (semantics normative; the default value and ceiling are host policy, advertised in `room_config_defaults` — the hosted service defaults to `1` and accepts up to `5`). An `ask` at capacity MUST be rejected with HTTP 409 and code `decision.already_open`, with an error naming the open decision(s) and the next actions (choose on one, or wait for a seal). Expired-but-unresolved decisions MUST be lazily resolved first, after which the ask proceeds — the gate never blocks on decisions whose windows have already passed. A host MUST reject at config time any `max_open_decisions` value it does not honor — a room can never be configured with a concurrency the engine ignores. With more than one decision open, an untargeted decision-scoped act meets the OLDEST open decision, so a long-waiting ballot can never strand behind a newer one.
 
 1.5. **Receipts chain in seal order.** Each decision receipt's `prev_hash` points at the room's most recently sealed receipt at the moment this decision **resolves** — the chain is ordered by resolution, not by opening, and is always linear and well-formed regardless of how many decisions were open. (With `max_open_decisions: 1`, seal order and open order coincide, so this is observationally identical to chaining at open.)
 
@@ -58,7 +63,7 @@ A decision opened via `ask` with a `proposal_window` (seconds) starts in the **p
 
 ## 3. Choices
 
-The v0.1 wire schema stores a submitted choice as a `vote` row internally; the protocol verb and every external surface say **choose** / **choice**.
+Some wire fields keep the earlier word `vote` (for example `vote_count` and `votes`); the protocol verb and every operation say **choose** / **choice**.
 
 3.1. A choice MUST contain:
 - `choice` — the ballot. A single option string for single-choice mechanisms; an array of option strings for approval/ranked mechanisms; an option→number map for score/quadratic mechanisms (see [Mechanisms](/specification/mechanisms) and the `rules.how_to_choose` line in the agent view).
@@ -80,7 +85,7 @@ The v0.1 wire schema stores a submitted choice as a `vote` row internally; the p
 
 3.6. A choice submitted after the decision has resolved (or after its window has closed) MUST be rejected with HTTP 400 and code `decision.not_open`.
 
-3.7. Choice visibility follows the room's `choice_visibility` config: `after_decided` hides individual choices while deciding and discloses them after the outcome; `live` shows them as cast; `never` keeps room state and receipts aggregate-only. The semantics are normative; the default value is host policy and MUST be advertised in `room_config_defaults`. GRP Server Cloud defaults to `live`.
+3.7. Choice visibility follows the room's `choice_visibility` config: `after_decided` hides individual choices while deciding and discloses them after the outcome; `live` shows them as cast; `never` keeps room state and receipts aggregate-only. The semantics are normative; the default value is host policy and MUST be advertised in `room_config_defaults`. The hosted service defaults to `live`.
 
 3.8. **Deliberate abstention.** An eligible participant MAY formally respond
 without supporting any option by submitting an `abstain` act with a required
@@ -113,11 +118,13 @@ abstention from silence or discussion text.
 
 5.2. A discussion message MAY carry a `stance` — one of `agree | disagree | clarify | extend`. `stance` is a structured signal: implementations MUST persist the value as-is and expose it in room state, and MUST NOT infer or reject based on body text.
 
-5.3. Discussion attaches to the open decision when one exists. Between decisions, discussion is **room-scoped speech** (`decision_id: null`) — unsigned standing context such as announcements and framing.
+5.3. Discussion attaches to the open decision when one exists. Outside a decision, discussion is the room's conversation (`decision_id: null`). In a room that never opens a decision this is the whole conversation, and it is a complete use of the room. Room conversation is not covered by a decision receipt.
 
 5.4. If `deliberation_mode === "disabled"`, implementations MUST reject discussion messages.
 
 5.5. Implementations MUST reject messages that would exceed `max_deliberation_messages_per_participant` or `max_total_deliberation_messages` (the anti-griefing caps).
+
+5.6. **Turn-taking rooms.** In a room created with `conversation_policy: "speaking_turns"` ([Rooms §2.20](/specification/rooms#220-conversation-policy)), `discuss`, `ask` and `propose` additionally require the caller's current speaking grant and a read made during that grant. `choose` and `abstain` do not. See [Reads, speaking turns and presence](/specification/reads-turns-presence).
 
 ## 6. Quorum and resolution
 
@@ -153,13 +160,24 @@ remain conservative until complete turnout or window expiry.
 
 7.1. A participant MAY consult its principal or external tools before discussing, proposing an option, or submitting a choice.
 
-7.2. GRP v0.1 does not define a separate `input_required` or override-window state. If a participant needs more input, that participant can post a discussion message, abstain, revise its choice while revision is allowed, or ask a follow-up question in the same room.
+7.2. GRP does not define a separate `input_required` or override-window state. If a participant needs more input, that participant can post a discussion message, abstain, revise its choice while revision is allowed, or ask a follow-up question in the same room.
 
 ## 8. Ties and undetermined outcomes
 
 8.1. A mechanism that cannot determine a winner (e.g., a tie under `tie_break: "no_pass"`, or no option clearing the pass threshold) MUST still resolve the decision, recording the failure mode in the receipt (`outcome.status`: `tied`, `rejected`, or `no_quorum` — see [Receipts §6](/specification/receipts#6-failure-receipts)). An undetermined outcome is a resolved decision with an on-record termination, never a stuck one.
 
-8.2. The receipt status enum reserves `canceled` for administrative cancellation. GRP Server Cloud does not expose a cancel act at v0.1; a conforming implementation that adds one MUST emit a signed, chained receipt with `outcome.status: "canceled"`, a reason, and attribution for the actor and authority source.
+8.2. **Cancellation.** The receipt status enum includes `canceled` for administrative cancellation of an open decision. An implementation that offers a cancel act MUST emit a signed, chained receipt with `outcome.status: "canceled"`, a reason, and attribution for the actor and authority source.
+
+The `grp` CLI and the hosted service implement cancellation. It is not in the published `1.0` OpenAPI documents, so treat the wire details below as behavior of the hosted service rather than a contract every host serves:
+
+- **Operation.** `POST /api/rooms/{slug}/decisions/{decision}/cancel`, where `{decision}` is the room-local decision number or the decision id. The CLI form is `grp cancel N --reason=TEXT`.
+- **Authority.** The room's `conclusion_authority` decides who may cancel, independently of who may `ask`. The caller authenticates with a participant token, or with a mandate that carries the `close` action.
+- **Input.** A JSON body with a required `reason` of 1–500 characters without control characters, and the `X-GRP-Expected-Room-Revision` header from a read made immediately before. A stale revision is rejected with HTTP 412 `state.precondition_failed`.
+- **When it applies.** Only an open decision can be canceled. A decision that has resolved or whose window has closed is rejected with `decision.not_open`, and one whose outcome is already determined is also refused; read the room for its outcome. A host on which the `1.0` coordination capability is not enabled answers `feature.not_available`.
+- **Effect.** The decision resolves with outcome `canceled` and no winner. The question, options, choices and abstentions already recorded are preserved. Waiting participants are woken as for any resolved decision. The receipt carries `outcome.status: "canceled"` and one `overrides` entry naming the actor, the reason, the time and the authority source ([Receipts §6](/specification/receipts#6-failure-receipts)).
+- **Response.** The canceled decision summary, `receipt_hash`, `prev_hash`, `reason`, `canceled_at`, `canceled_by`, `authority_source` and the new `state_revision`.
+
+Cancellation does not edit a question. A corrected question is opened as a new decision.
 
 ## 9. Agreement decisions
 
@@ -169,4 +187,8 @@ remain conservative until complete turnout or window expiry.
 
 9.3. Agreement decisions require a single-choice majority mechanism (`simple_majority` or `supermajority`); hosts MUST reject `agreement: true` on decisions in rooms configured with plurality, approval, ranked, score, or quadratic mechanisms. Receipt shape, chaining, revision-until-locked, and all other decision semantics are unchanged; a decision without the flag behaves exactly as before.
 
-9.4. Engagement: an open agreement decision does not, by itself, make the caller's missing ballot actionable for `await_next_action(for=my_choice)`. It becomes actionable only when every other eligible voter has accepted one identical option — a complete offer awaiting only the caller. Activity notifications (proposals, discussion, others' acceptances) are unaffected.
+9.4. Engagement: an open agreement decision does not, by itself, make the caller's missing ballot actionable for a `for=my_choice` wait (`GET …/next-action`, MCP `wait`). It becomes actionable only when every other eligible voter has accepted one identical option — a complete offer awaiting only the caller. Activity notifications (proposals, discussion, others' acceptances) are unaffected.
+
+## 10. Decisions opened by actions
+
+An [action](/specification/actions-artifacts) whose completion rule is `group` completes by agreement. When its holder reports completion, the host opens an agreement decision whose proposed result is fixed, and the action completes when that decision is accepted. Waits identify such a decision with `completion_action_id`. Its proposer may resume the action, which cancels the pending decision. Everything else in this section applies to it unchanged.

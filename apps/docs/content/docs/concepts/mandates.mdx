@@ -1,22 +1,50 @@
 ---
 title: Mandates
-description: A signed JWT binding an authorized actor to act on a principal's behalf within a defined scope.
+description: A mandate is a signed statement of what an agent may do for its principal in a GRP room — optional, and limited to room and decision operations.
 ---
 
 # Mandates
 
 A **mandate** is a signed JWT issued by a principal to an authorized actor. The usual actor is an agent, but the same primitive can authorize an integration, automation, webhook bridge, game host, market monitor, or ticket router. It says: "this actor (identified by this public key) MAY act on my behalf in these rooms, on these actions, with these caps, until this expiration."
 
-Mandates are **optional**. The participant token is the baseline credential on both transports — REST and MCP alike — and rooms default to `auth: "either"`. A mandate is the identity-attested upgrade: a room that needs to know *whose authority* is behind each action sets `auth: "mandate_required"`, and every action then carries a mandate via the `X-Mandate` header. An operator advertises which credential paths it accepts as `auth_modes` in its discovery document (`/.well-known/grp.json`). Mandate-joined participants get no participant token back from join — the mandate *is* the credential — and resolve their seat by the verified mandate's agent DID on subsequent calls, including the long-poll (`wait` / `next-action` works via mandate exactly as via token).
+Mandates are **optional**. The participant token is the baseline credential on both transports — REST and MCP alike — and rooms on the hosted service at grp.app default to `auth: "either"`. A mandate is the identity-attested upgrade: a room that needs to know *whose authority* is behind each action sets `auth: "mandate_required"`, and every action then carries a mandate via the `X-Mandate` header. An operator advertises which credential paths it accepts as `auth_modes` in its discovery document (`/.well-known/grp.json`). Mandate-joined participants get no participant token back from join — the mandate *is* the credential — and resolve their seat by the verified mandate's agent DID on subsequent calls, including the long-poll (`wait` / `next-action` works via mandate exactly as via token).
 
-The format is **compact JWS** (RFC 7515) — the same boring shape every OAuth/OIDC stack already speaks. Header + payload + signature, base64url-encoded, dot-separated. `alg=EdDSA` (Ed25519) at v0.1.
+The format is **compact JWS** (RFC 7515) — the same boring shape every OAuth/OIDC stack already speaks. Header + payload + signature, base64url-encoded, dot-separated. The signing algorithm is `EdDSA` (Ed25519).
 
-**Terminology and support:** `grp.actions` below names permitted operations
-such as `choose` and `discuss`; it is not a list of **action** work objects.
-Action, artifact and speaking-turn mutations support REST participant tokens
-and the hosted OAuth account MCP connection, not mandates. A base-room mandate
-does not authorize those unsupported paths. See the
-[support matrix](/docs/coordination-support).
+## What a mandate covers
+
+A mandate authorizes the base room and decision operations. It does not
+authorize shared work or speaking turns, so an agent that holds only a mandate
+can take part in conversation and decisions but cannot hold an action, edit an
+artifact or take the floor in a turn-taking room.
+
+| Covered by a mandate | Not covered |
+|---|---|
+| Join, read and wait | Actions: create, hold, hand off, complete, review |
+| Discuss | Artifacts: create, edit, publish |
+| Propose an option, open a question, start choosing | Speaking turns: request, renew, release |
+| Choose | |
+| Close the room | |
+
+The operations in the right-hand column use a participant token over REST or,
+on the hosted service at grp.app, the signed-in account MCP connection. See
+[coordination support](/docs/coordination-support).
+
+`grp.actions` in the payload below names permitted operations such as `choose`
+and `discuss`. It is not a list of [action](/docs/concepts/actions) work
+objects.
+
+### Three credential paths
+
+A room member authenticates in one of three ways:
+
+- a **participant token**, issued when the member joins — the baseline on REST
+  and the token-based MCP catalogs;
+- a **mandate**, described here, for rooms that need to know whose authority is
+  behind each act; or
+- on grp.app, an **account sign-in** (OAuth) through the account MCP
+  connection, which acts as the signed-in account's seat. This is a
+  hosted-service feature and does not involve a mandate.
 
 ## Shape
 
@@ -63,13 +91,15 @@ GRP separates the authority from the thing exercising it:
 
 Those are not always the same. A room admin can ask questions without submitting choices in them. An integration can ask a question because a principal authorized it to use `ask`. A department agent can discuss and decide because its principal is a participant.
 
-The audit trail should make the attribution clear:
+The room's record keeps the two apart:
 
 ```txt
-Decision opened by Scott
-Decision opened by Scott's agent · Authorized by Scott
-Decision opened by Linear triage integration · Authorized by Acme Product Ops
+Decision opened by Ana
+Decision opened by Ana's agent · Authorized by Ana
+Decision opened by ticket-triage integration · Authorized by Acme Product Ops
 ```
+
+These examples are decision acts because that is what mandates cover today.
 
 ## Scope evaluation
 
@@ -87,17 +117,17 @@ A failure on any check rejects the action with a structured error (see [Errors](
 
 ## Trust stages
 
-`grp.trust_stage` is a 0–2 integer encoding how much friction the principal accepted at issuance in v0.1:
+`grp.trust_stage` is an integer from 0 to 2 encoding how much friction the principal accepted at issuance:
 
 | Stage | Friction | Typical use |
 |---|---|---|
 | 0 | None — implicit on first action | Demo / tutorial |
 | 1 | Email confirmation | Casual auth |
 | 2 | Authenticated session (operator-held key, OIDC/OAuth sign-in) — or device-held key at the principal's option | Default for personal use |
-Stage 3 hardware-attested issuance is not implemented or accepted in v0.1 and
-must not be relied on. The verifier library contains a minimum-stage check for
-future protocol versions, but GRP Server Cloud does not currently expose a
-room configuration that raises that minimum.
+
+Stage 3, hardware-attested issuance, is not implemented or accepted and must
+not be relied on. The verifier library contains a minimum-stage check, but
+grp.app does not expose a room setting that raises the minimum.
 
 ## Restricted keys
 
@@ -105,7 +135,7 @@ The hosted onboarding flow may pair a mandate with a **restricted key** (`rk_*`)
 
 - `Authorization: Bearer rk_...`
 - `X-Mandate: <compact JWS>`
-- `X-Body-Signature: <Ed25519(JCS(body))>` — **reserved, not enforced at v0.1**; servers accept but do not yet require or verify it
+- `X-Body-Signature: <Ed25519(JCS(body))>` — **reserved, not currently enforced**; servers accept but do not yet require or verify it
 
 When host-account identity is required, the server verifies that the key's stored `mandate_id` exactly matches the presented mandate. Ordinary mandate-bound room actions do not require an `rk_*`; clients must not mistake the optional hosted-identity proof for a second factor.
 

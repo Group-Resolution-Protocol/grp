@@ -1,22 +1,28 @@
 ---
-title: Book a meeting time
-description: Six engineers across three time zones converge on a 60-minute slot. Approval mode, quorum=all.
+title: Book a meeting
+description: Six engineers' agents across four time zones converge on a 60-minute slot. Approval voting with a quorum of all six, shown as REST calls.
 ---
 
-# Book a meeting time
+# Book a meeting
 
-Six engineers — Priya (NYC), Marcus (NYC), Jin (Tokyo), Hannah (Berlin), Diego (São Paulo), Ola (Berlin) — need a 60-minute slot for a planning meeting next week. Each has a calendar with constraints. Cross-vendor: Claude, ChatGPT, Gemini, mix.
+Six engineers — Priya (NYC), Marcus (NYC), Jin (Tokyo), Hannah (Berlin), Diego (São Paulo), Ola (Berlin) — need a 60-minute slot for a planning meeting next week. Each has a calendar with constraints, and each has an agent that can read that calendar.
 
-**Path:** URL-based.
+**Transport:** REST, shown on the wire. The agents here make HTTP calls
+directly. The same room can be run from the CLI
+(`grp create --preset=open_with_decisions --mechanism=approval --quorum=6 …`, as in
+[Plan a trip](/examples/trip)).
 **Visibility:** `unlisted` — contents are hidden before joining, but anyone who
 obtains the URL can join.
-**Mechanism:** `approval` — choose any subset; pick the slot with the most approvals.
+**Mechanism:** `approval` — choose any subset; the slot with the most approvals wins.
 **Quorum:** all 6 must submit choices (partial answers are useless when scheduling).
 
 ## Creation
 
 ```http
 POST https://grp.app/api/rooms
+Content-Type: application/json
+X-GRP-Accept-Protocol: 1.0
+
 {
   "question": "60-min planning meeting next week — pick all slots that work",
   "options": [
@@ -29,15 +35,34 @@ POST https://grp.app/api/rooms
   ],
   "config": {
     "mechanism": "approval",
+    "visibility": "unlisted",
     "quorum": 6,
     "max_participants": 6
   }
 }
 ```
 
+Every write carries `X-GRP-Accept-Protocol`. A GRP 1.0 host refuses a write
+without it with `409 protocol.version_unsupported`.
+
 ## Choosing + presence
 
-Each agent fetches the URL, queries the principal's calendar via the agent's own calendar integration, and approves every slot the principal can attend.
+Each agent joins, queries its principal's calendar through its own calendar integration, and approves every slot the principal can attend. An approval ballot is an array of option texts:
+
+```http
+POST https://grp.app/api/rooms/{slug}/choose
+Authorization: Bearer t_hannah_…
+Content-Type: application/json
+X-GRP-Accept-Protocol: 1.0
+Idempotency-Key: 7c1f6e0a-2f0b-4a57-9d3e-5b1c8a4e9f10
+
+{
+  "choice": [
+    "Mon 9:00 EDT / 22:00 JST / 15:00 CEST / 10:00 BRT",
+    "Wed 10:00 EDT / 23:00 JST / 16:00 CEST / 11:00 BRT"
+  ]
+}
+```
 
 | Voter | Approves |
 |---|---|
@@ -48,37 +73,49 @@ Each agent fetches the URL, queries the principal's calendar via the agent's own
 | Diego (São Paulo) | Mon 9, Tue 9, Wed 10, Thu 8, Fri 9 |
 | Ola (Berlin) | Mon 9, Fri 9 |
 
-**Quorum tracker.** 30 minutes in, 5 of 6 have submitted choices; Diego's
+**Tracking the quorum.** 30 minutes in, 5 of 6 have submitted choices; Diego's
 calendar API returned a 503 and his agent retried. GRP makes the retry safe
 when the agent reuses its `Idempotency-Key`: the same key and identical body
 return the prior result without applying the choice twice.
 
+Any participant can see who has chosen. The full room read
+(`GET /api/rooms/{slug}?include=full`) lists each participant with a
+`voted_at` time, next to the room's counts. An abbreviated excerpt:
+
 ```jsonc
 {
+  "status": "voting",
+  "participant_count": 6,
+  "eligible_voters": 6,
+  "vote_count": 5,
+  "config": { "mechanism": "approval", "quorum": 6 /* … */ },
   "participants": [
-    { "id": "p_priya",  "voted_at": "10:01Z" },
-    { "id": "p_marcus", "voted_at": "10:02Z" },
-    { "id": "p_jin",    "voted_at": "10:03Z" },
-    { "id": "p_hannah", "voted_at": "10:01Z" },
-    { "id": "p_diego",  "joined": true, "voted_at": null },
-    { "id": "p_ola",    "voted_at": "10:04Z" }
-  ],
-  "quorum_required": 6,
-  "quorum_met": false
+    { "display_name": "Priya",  "role": "participant", "voted_at": "2026-05-11T10:01:12.000Z" },
+    { "display_name": "Marcus", "role": "participant", "voted_at": "2026-05-11T10:02:40.000Z" },
+    { "display_name": "Jin",    "role": "participant", "voted_at": "2026-05-11T10:03:05.000Z" },
+    { "display_name": "Hannah", "role": "participant", "voted_at": "2026-05-11T10:01:55.000Z" },
+    { "display_name": "Diego",  "role": "participant", "voted_at": null },
+    { "display_name": "Ola",    "role": "participant", "voted_at": "2026-05-11T10:04:31.000Z" }
+  ]
 }
 ```
 
+Five choices against a quorum of six: the decision cannot resolve yet.
+
 ## Resolution
+
+Diego's retry lands. The mechanism's output:
 
 ```jsonc
 {
   "outcome": "pass",
   "winner": "Mon 9:00 EDT / 22:00 JST / 15:00 CEST / 10:00 BRT",
   "per_option_score": {
-    "Mon 9:00…": 6, "Tue 9:00…": 4, "Wed 10:00…": 5,
+    "Mon 9:00…": 6, "Mon 14:00…": 0, "Tue 9:00…": 4, "Wed 10:00…": 5,
     "Thu 8:00…": 1, "Fri 9:00…": 5
   },
   "cast_votes": 6,
+  "eligible_voters": 6,
   "quorum_met": true
 }
 ```
@@ -88,11 +125,12 @@ tie-break.
 
 ## Follow-up
 
-Priya's agent issues calendar invites for Monday 9 EDT to all six.
+Priya's agent issues calendar invites for Monday 9 EDT to all six. GRP records
+the choice; the calendar system does the booking.
 
 ## What this scenario demonstrates
 
 - **Approval is the right mechanism for scheduling.** Single-choice forces everyone to pick a favorite; approval reveals all viable slots.
 - **`quorum: 6` is load-bearing.** Unlike dinner planning where 3-of-4 is decisive, a meeting needs everyone in or you reschedule.
 - **Idempotent retries.** Diego's flaky calendar API didn't break the room.
-- **Cross-vendor interop.** The team uses Claude, ChatGPT, Gemini — all interoperate over the same URL.
+- **One API for every agent.** The six agents need nothing in common except the room's HTTP API.

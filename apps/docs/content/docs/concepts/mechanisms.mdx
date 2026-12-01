@@ -1,51 +1,82 @@
 ---
 title: Mechanisms
-description: A mechanism is the pure aggregation function that turns submitted choices + parameters into an outcome.
+description: A mechanism is the deterministic rule that turns the choices submitted in a room decision into an outcome.
 ---
 
 # Mechanisms
 
-A **mechanism** is the pure aggregation function that converts submitted choice inputs plus configured parameters into a binding outcome. Mechanisms are deterministic — same inputs, same parameters, same seed always produce the same outcome.
+A **mechanism** is the rule that converts the choices submitted in a
+[decision](/docs/concepts/decisions) into an outcome. It is a pure function:
+the same inputs, parameters and seed always produce the same result.
 
-Mechanisms settle **decisions**, not every kind of room work. In the
-[coordination profile](/docs/coordination-support), an action's responsibility
-mode and completion policy are separate from the room's voting mechanism.
-Exact artifact review requires its specified reviewers' approval; choosing a
-majority mechanism for the room does not turn that review into majority voting.
+A mechanism matters only in a room that makes decisions. A room created from a
+discussion [preset](/docs/concepts/room-presets) never runs one.
+
+## A room-level setting
+
+The mechanism is chosen when the room is created (`grp create --mechanism=...`)
+and cannot be changed afterwards. Every decision in the room uses it; there is
+no per-decision override. Create a separate room when a workflow needs a
+different rule.
+
+Mechanisms settle decisions, not every kind of room work. An
+[action](/docs/concepts/actions)'s responsibility mode and completion rule are
+separate from the room's mechanism, and an
+[artifact review](/docs/concepts/artifacts) needs the approval of each required
+reviewer: choosing a majority mechanism for the room does not turn that review
+into a majority vote.
+
+[Agreement questions](/docs/concepts/decisions#agreement-questions) require
+`simple_majority` or `supermajority`.
+
+## The eight mechanisms
+
+| Mechanism | Choice shape | Use |
+|---|---|---|
+| `simple_majority` | one option | Binary or narrow decisions where a strict majority is required |
+| `supermajority` | one option | High-stakes ratification; two-thirds threshold |
+| `plurality` | one option | Many options; the leading option wins |
+| `approval` | several options | Find the option with the broadest support, for example scheduling |
+| `ranked_choice` | ordered options | Instant-runoff selection |
+| `ranked_pairwise` | ordered options | Pairwise (Condorcet-style) preference aggregation |
+| `score_vote` | option-to-score map | Selection that reflects strength of preference |
+| `quadratic_vote` | option-to-credit map | Costly conviction under a fixed credit budget |
+
+A host lists the mechanisms it supports as `mechanisms_supported` in
+[discovery](/docs/concepts/discovery) and must reject a room configured with
+any other.
+
+`bilateral_negotiation` and `conviction_vote` are reserved names with no
+implementation. `budget_allocation` is also not a room mechanism: the engine
+package exports a `budget_allocation` function, but it is not one of the
+eight room mechanisms and the hosted service at grp.app rejects it. Liquid
+delegation and third-party mechanisms are not part of GRP.
 
 ## Why determinism matters
 
-Determinism makes semantic replay possible. When a receipt exposes its ballots,
-anyone can re-run the named mechanism with the signed parameters and compare
-the result with the signed outcome. This is separate from checking the JWS
-signature and receipt chain. Aggregate-only receipts from
-`choice_visibility: "never"` rooms do not contain enough information for
-ballot-level replay.
+Determinism makes replay possible. When a receipt includes the individual
+choices, anyone can re-run the named mechanism with the signed parameters and
+compare the result with the signed outcome. This is separate from checking the
+receipt's signature and chain. Receipts from `choice_visibility: "never"`
+rooms carry only aggregates and cannot be replayed choice by choice.
 
-## Built-in mechanisms
+## The open-source engine
 
-| Mechanism | Ballot shape | Use case |
-|---|---|---|
-| `simple_majority` | single option | Binary or narrow decisions where a strict majority should be required |
-| `supermajority` | single option | High-stakes ratification and safety gates |
-| `plurality` | single option | Baseline multi-option selection; top option wins |
-| `approval` | option array | Find the broadest viable intersection, especially scheduling |
-| `ranked_choice` | ranked option array | IRV compatibility and familiar public ranked-choice semantics |
-| `ranked_pairwise` | ranked option array | Pairwise preference aggregation for serious mechanism comparisons |
-| `score_vote` | option-to-score map | Confidence/intensity-aware selection |
-| `quadratic_vote` | option-to-credit map | Costly conviction under a fixed credit budget |
+The mechanism implementations ship in `@grp-protocol/engine`. They take typed
+input and return typed output, with no I/O and no dependence on the clock.
 
-`budget_allocation`, `bilateral_negotiation`, and `conviction_vote` are reserved
-identifiers for post-v0.1 mechanisms — not part of the v0.1 set of eight.
-Liquid delegation and custom third-party mechanisms remain deferred.
+The engine implements the eight mechanisms with five functions.
+`simple_majority`, `supermajority`, `plurality` and `approval` are parameter
+presets of one generic vote function; `ranked_choice`, `ranked_pairwise`,
+`score_vote` and `quadratic_vote` each have their own.
 
-## simple_majority parameters
+## Simple majority in detail
 
-The default v0.1 mechanism takes:
+The generic vote function takes these parameters. For `simple_majority` they
+are:
 
 ```jsonc
 {
-  "kind": "simple_majority",
   "options": ["yes", "no", "maybe"],
   "ballot_mode": "single_choice",
   "quorum": 0.5,                  // engine fraction; room config uses an absolute count
@@ -55,29 +86,22 @@ The default v0.1 mechanism takes:
 }
 ```
 
-Resolution algorithm:
+Resolution:
 
-1. **Quorum check.** If participation is below quorum, return `outcome: "no_pass"` with `quorum_met: false`.
-2. **Per-option tally.** Sum votes per option.
-3. **Winner selection.** The leading option wins only when its share exceeds
-   `0.5`. Exactly half is not a majority. If a custom generic mechanism has
-   multiple leaders that clear its threshold, `tie_break` determines whether
-   the result has no winner, uses the first listed option, or selects among the
-   tied leaders with deterministic seeded randomness.
-
-4. **Output.** `{ outcome: "pass" | "no_pass" | "tied", winner, per_option_score, cast_votes, eligible_voters, quorum_met, threshold_met, trace }`.
-
-## Why "pure" matters operationally
-
-The mechanism implementations ship in the open-source `@grp-protocol/engine` package. It takes a typed input and returns a typed output. No side effects, no I/O, no time-of-day dependencies. This means:
-
-- The mechanism can be re-run by any verifier holding the recorded choice inputs and parameters.
-- The mechanism can be tested with property-based tests (no fixtures or mocks).
-- The mechanism can run in a sim suite of synthetic agents to stress-test against adversarial scenarios.
-- Different rooms can run different mechanisms; the receipt records which.
+1. **Quorum.** If participation is below quorum, the result is `no_pass` with
+   `quorum_met: false`. Formal abstentions count as participation.
+2. **Tally.** Votes are summed per option.
+3. **Winner.** The leading option wins only when its share exceeds one half.
+   Exactly half is not a majority. When several leaders clear a threshold,
+   `tie_break` decides: no winner, the first listed option, or a seeded
+   deterministic pick.
+4. **Output.** `outcome` is `pass`, `no_pass` or `tied` (or `plurality_pass`
+   when a plurality room's leader wins without clearing the threshold),
+   together with `winner`, `per_option_score`, `cast_votes`,
+   `eligible_voters`, `quorum_met`, `threshold_met` and a `trace`.
 
 ## Cross-references
 
-- [Receipts](/docs/concepts/receipts) — what the mechanism's output becomes
-- [Specification: Mechanisms](/specification/mechanisms) — normative spec
-- [Examples](/examples) — different mechanisms across scenarios
+- [Decisions](/docs/concepts/decisions) — where mechanisms run
+- [Receipts](/docs/concepts/receipts) — what the outcome becomes
+- [Specification: Mechanisms](/specification/mechanisms) — the normative contract

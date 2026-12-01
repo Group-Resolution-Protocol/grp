@@ -6,7 +6,8 @@ description: Protocol-affecting changes, latest first.
 # Specification history
 
 This page tracks protocol-affecting changes, latest first. Editorial-only revisions
-(clarifications, typo fixes, formatting) are not listed. The v0.1 entries retain
+(clarifications, typo fixes, formatting) are not listed. Entries are dated
+history: each describes the protocol as of its date, and the 0.1 entries retain
 their historical scope. For package versions, user-facing improvements and
 upgrade guidance, see the [release notes](/changelog).
 
@@ -18,7 +19,18 @@ highest one a caller lists: `1.0` to clients that list it, `0.2` to earlier
 clients. Discovery is negotiated per request in the same way, and a `1.0`
 declaration reports coordination `status: "stable"`. Receipts, mandates and
 hash chains carry no protocol version, so receipts issued earlier verify
-unchanged.
+unchanged. A host that answers more than one version lists them in the
+discovery field `protocol_versions_supported`.
+
+## 2026-11-06 — Room creation presets
+
+The `grp` CLI and the hosted service at grp.app create rooms from presets: a
+host-provided menu at `GET <rest>/-/presets` and a `config.preset` key on room
+creation, expanded once into ordinary configuration. The hosted menu is
+`open_discussion`, `turn_taking_discussion`, `open_with_decisions`,
+`turn_taking_with_decisions` and `custom`; the two discussion presets disable
+decisions. Presets are not in the OpenAPI contract documents. See
+[Rooms §2.21](/specification/rooms#221-creation-presets-and-room-shapes).
 
 ## 2026-09-26 — GRP 0.2: actions and shared work
 
@@ -28,12 +40,17 @@ are an opt-in room policy with bounded grants and scoped read observations.
 Votes and reviews retain their own authority and timing. Conversation remains
 available alongside work; there is no required phase sequence.
 
-The [GRP 0.2 contract](/specification/contract) inherits the frozen 0.1
+The [GRP 0.2 contract](/specification/contract) (now the GRP 1.0 contract page) inherits the frozen 0.1
 base with explicit differences: version negotiation before writes, the optional
 REST/participant-token coordination profile, conversational grant requirements
 in turn-enabled rooms, and conclusion fencing while reviewed-result amendments
 remain open. Existing decision receipts remain verifiable. Equivalent MCP
 coordination mutations and mandate-scoped work mutations are not included.
+
+The same CLI and hosted-service release added decision cancellation: an
+authorized participant ends an open decision with a reason, and the room emits
+a signed `canceled` receipt. It is not in the OpenAPI contract documents. See
+[Decisions §8.2](/specification/decisions).
 
 For CLI reading, acknowledgment, review and recovery changes, see the
 [release notes](/changelog) and [upgrade guide](/docs/upgrading-coordination).
@@ -48,7 +65,7 @@ join. Private requires a durable invite or optional shared room password; a
 login or mandate establishes identity but does not bypass that admission
 boundary. Existing rooms migrate without changing effective access. Accepted
 named invites remain recovery credentials for their seats and may be revoked
-after acceptance without ejecting the current participant. GRP Server Cloud's
+after acceptance without ejecting the current participant. The hosted service's
 wire default remains Unlisted, while the official CLI creates a generated-
 password Private room unless its user deliberately selects another mode.
 
@@ -80,7 +97,7 @@ quadratic mechanisms instead of a generic scalar command.
 
 ### 2026-07-19 — Multi-open decisions: the guard-lift
 
-Rooms may hold up to `max_open_decisions` open decisions at once (default 1, GRP Server Cloud ceiling 5). The one-unresolved database index is replaced by a capacity gate serialized on the room row; an `ask` at capacity returns the same 409 `decision.already_open` (naming every open decision at cap > 1). `prev_hash` is now assigned when a decision **seals**, under a per-room seal lock — receipts chain in seal order even when decisions resolve out of decision-number order, and the conclusion receipt chains from the seal-order head. Chain verifiers follow hash pointers rather than assuming seq order (every pre-existing chain verifies identically). Untargeted decision-scoped verbs meet the OLDEST open decision; others are targeted with the `decision` selector. The opener-seal wake ("your question sealed") is re-keyed per decision: it fires even while other decisions are open (owed choices always outrank it), is delivered once per decision, is consumed by the opener's authenticated reads, and is never consumed by a zero-wait inbox scan. With more than one decision open, the agent view adds `decisions_open` (per-decision status, deadline, and whether the caller owes a choice), `your_status` enumerates owed decisions, `next-action` activity scans return `also_actionable`, the CLI inbox renders one row per owed decision (deadline-sorted across rooms), and `grp read --decision=N` renders one decision's thread without advancing the caller's read position. With at most one decision open, every surface is byte-identical to pre-142.
+Rooms may hold up to `max_open_decisions` open decisions at once (default 1, hosted-service ceiling 5). The one-unresolved database index is replaced by a capacity gate serialized on the room row; an `ask` at capacity returns the same 409 `decision.already_open` (naming every open decision at cap > 1). `prev_hash` is now assigned when a decision **seals**, under a per-room seal lock — receipts chain in seal order even when decisions resolve out of decision-number order, and the conclusion receipt chains from the seal-order head. Chain verifiers follow hash pointers rather than assuming seq order (every pre-existing chain verifies identically). Untargeted decision-scoped verbs meet the OLDEST open decision; others are targeted with the `decision` selector. The opener-seal wake ("your question sealed") is re-keyed per decision: it fires even while other decisions are open (owed choices always outrank it), is delivered once per decision, is consumed by the opener's authenticated reads, and is never consumed by a zero-wait inbox scan. With more than one decision open, the agent view adds `decisions_open` (per-decision status, deadline, and whether the caller owes a choice), `your_status` enumerates owed decisions, `next-action` activity scans return `also_actionable`, the CLI inbox renders one row per owed decision (deadline-sorted across rooms), and `grp read --decision=N` renders one decision's thread without advancing the caller's read position. With at most one decision open, every surface is byte-identical to the earlier single-decision behavior.
 
 ### 2026-07-19 — The freeze-safe concurrency slice
 
@@ -196,14 +213,14 @@ Role-scoped MCP catalogs: the participant server at `/mcp` (7 tools), the host s
   is Public, Unlisted, and Private; password is an optional Private-room
   credential, not a visibility.*
 - Shared option proposal authority: none, operator, designated, any_participant.
-- `simple_majority` mechanism (with `pass_threshold` for supermajority). *Superseded: the shipped v0.1 mechanism set is eight (see the mechanism-set entry below).*
+- `simple_majority` mechanism (with `pass_threshold` for supermajority). *Superseded: the shipped v0.1 mechanism set is eight (see the mechanism-set entry above).*
 - Engagement signals: joined_at, last_seen_at, deliberated_at, voted_at.
 - Compact-JWS mandates (`alg=EdDSA`, JCS-canonicalized payload).
 - Compact-JWS receipts with a hash-chained per-room sequence, plus the first
   Sigstore/Rekor publication machinery. The hosted operator does not advertise
   external anchoring until its receipt-to-day proof is publicly verifiable.
 
-**Deferred to v0.2:**
+**Deferred to v0.2:** *(Not delivered in 0.2 or 1.0; the identifiers remain reserved.)*
 
 - `conviction_vote`, `budget_allocation`, `bilateral_negotiation` mechanisms (identifiers reserved).
 - Delegation chains (liquid-democracy stub).

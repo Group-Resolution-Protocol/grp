@@ -1,6 +1,6 @@
 ---
 title: Discovery
-description: How rooms advertise themselves and how agents find them.
+description: How a GRP host declares its version, transports and supported capabilities, and how agents find rooms.
 ---
 
 # Discovery
@@ -15,17 +15,21 @@ Every room operator MUST serve a JSON document at:
 https://<host>/.well-known/grp.json
 ```
 
-This document describes the operator's GRP capability surface. A conforming agent MUST consult this endpoint before issuing mandated calls to discover the protocol version, transports, accepted auth modes, and authorization servers.
+This document describes the operator's GRP capability surface: the protocol version, transports, accepted auth modes, and which optional capabilities the host offers. A host MAY support only part of GRP, for example conversation-only rooms, or rooms without speaking turns; this document and the host's preset menu (§2.17) are where it says so. A conforming agent MUST consult this endpoint before issuing mandated calls.
 
 ## 2. Document shape
 
+The example is the shape a GRP `1.0` host serves to a client that lists `1.0`
+(see §2.13 for negotiation).
+
 ```jsonc
 {
-  "protocol_version": "0.1",
+  "protocol_version": "1.0",
+  "protocol_versions_supported": ["0.2", "1.0"], // only on a host that answers several versions
   "issuer_id": "https://api.grp.app",
-  "name": "GRP Server Cloud",
-  "purpose": "A hosted GRP operator.",
-  "operator": { "name": "Malacan, Inc.", "contact": "ops@grp.dev" },
+  "name": "<host name>",
+  "purpose": "<one-line description of the host>",
+  "operator": { "name": "<operator>", "contact": "<contact address>" },
   "transports": {
     "rest": "https://api.grp.app/api/rooms",
     "mcp": "https://api.grp.app/mcp",
@@ -55,6 +59,25 @@ This document describes the operator's GRP capability surface. A conforming agen
   "long_poll_max_wait_seconds": 50,
   "supports_sse_upgrade": true,
   "default_voting_window_seconds": 3600,
+  "room_retention": { "policy": "keep_everything" },
+  "room_config_defaults": { /* the host's default value for each room configuration key — Rooms §2 */ },
+  "metadata": {
+    "coordination": {                          // §2.16
+      "version": "1.0",
+      "status": "stable",
+      "profile": "rest-token",
+      "transports": ["rest"],
+      "mutation_auth": ["participant_token"],
+      "mandate_mutations": false,
+      "mcp_tools": false,
+      "actions": true,
+      "artifacts": ["native", "external_reference"],
+      "exact_artifact_reviews": true,
+      "successors": true,
+      "speaking_turns": "operator_opt_in",
+      "foreground": "open"
+    }
+  },
   "keys": [
     {
       "kid": "room-key-2026",
@@ -79,19 +102,19 @@ This document describes the operator's GRP capability surface. A conforming agen
 }
 ```
 
-2.1. `protocol_version` MUST be a single version string. At v0.1 the value is `"0.1"` (see [Versioning](/specification/versioning)).
+2.1. `protocol_version` MUST be a single version string: the version this response was negotiated to (§2.13). A current host declares `"1.0"`; the same host declares `"0.2"` to a client that lists `0.2` but not `1.0`. A host that implements only the inherited base declares `"0.1"` (see [Versioning](/specification/versioning)).
 
-2.2. `transports.rest` and `transports.mcp` MUST both be present (both transports are REQUIRED — see [Transport](/specification/transport)). `transports.rest` is the base URL where rooms live (room paths in this specification are relative to it). `transports.mcp_protocol_versions` MUST list the MCP revisions the endpoint actually serves; GRP v0.1 requires `2026-07-28` and the `2025-11-25` compatibility lifecycle. `transports.a2a` is OPTIONAL and additive.
+2.2. `transports.rest` and `transports.mcp` MUST both be present (both transports are REQUIRED — see [Transport](/specification/transport)). `transports.rest` is the base URL where rooms live (room paths in this specification are relative to it). `transports.mcp_protocol_versions` MUST list the MCP revisions the endpoint actually serves; GRP requires `2026-07-28` and the `2025-11-25` compatibility lifecycle. `transports.a2a` is OPTIONAL and additive.
 
-2.3. `auth` MUST be honest about the credential paths binding actions actually accept. `auth.auth_modes` lists them: `"token"` (room-scoped participant token — the URL-room baseline) and/or `"mandate"` (compact-JWS mandate per [Mandates](/specification/mandates)). `auth.mandate_required` MUST be `true` only when the server's default room auth mode is mandate-only; GRP Server Cloud defaults to `auth: "either"` and advertises `["token", "mandate"]` with `mandate_required: false`. `auth.mandate_alg` MUST include `"EdDSA"`.
+2.3. `auth` MUST be honest about the credential paths binding actions actually accept. `auth.auth_modes` lists them: `"token"` (room-scoped participant token — the URL-room baseline) and/or `"mandate"` (compact-JWS mandate per [Mandates](/specification/mandates)). `auth.mandate_required` MUST be `true` only when the server's default room auth mode is mandate-only; the hosted service at grp.app defaults to `auth: "either"` and advertises `["token", "mandate"]` with `mandate_required: false`. `auth.mandate_alg` MUST include `"EdDSA"`.
 
-2.4. `mechanisms_supported` MUST list only mechanism identifiers with a real, wired engine binding. Advertising a mechanism without one is non-conformant — as is silently degrading a configured mechanism to a different one. GRP Server Cloud ships the eight identifiers shown above; `conviction_vote`, `budget_allocation`, and `bilateral_negotiation` are reserved and MUST NOT be advertised until implemented.
+2.4. `mechanisms_supported` MUST list only mechanism identifiers with a real, wired engine binding. Advertising a mechanism without one is non-conformant — as is silently degrading a configured mechanism to a different one. The hosted service ships the eight identifiers shown above; `conviction_vote`, `budget_allocation`, and `bilateral_negotiation` are reserved and MUST NOT be advertised until implemented.
 
 2.5. `keys` MUST be a [JWKS](https://datatracker.ietf.org/doc/html/rfc7517) (RFC 7517) containing at least one Ed25519 entry (`kty: OKP`, `crv: Ed25519`, `alg: EdDSA`) suitable for verifying mandates (principal issuer) or receipts (room issuer). Verifiers look up the key by the JWS header's `kid`.
 
 2.6. `revocations` carries the issuer's mandate revocation entries, keyed by mandate `jti` with optional `revoked_at` and `reason` (see §5).
 
-2.7. The engagement capabilities MUST be honest — a capability flag flips only in the change that wires the capability, and the conformance suite probes each flag against the live route. `supports_long_poll` advertises the universal floor (`GET <transports.rest>/{slug}/next-action`); `long_poll_max_wait_seconds` is the server-side clamp on a single blocking call (50 on GRP Server Cloud); `long_running_pattern` names the room's preferred push upgrade over that floor (`"webhook"` on GRP Server Cloud); `supports_sse_upgrade` advertises the SSE event stream.
+2.7. The engagement capabilities MUST be honest — a capability flag flips only in the change that wires the capability, and the conformance suite probes these base flags against the live route. (The `metadata.coordination` declaration in §2.16 is checked read-only.) `supports_long_poll` advertises the universal floor (`GET <transports.rest>/{slug}/next-action`); `long_poll_max_wait_seconds` is the server-side clamp on a single blocking call (50 on the hosted service); `long_running_pattern` names the room's preferred push upgrade over that floor (`"webhook"` on the hosted service); `supports_sse_upgrade` advertises the SSE event stream.
 
 2.8. `audit_log` is OPTIONAL. Rooms that publish daily Merkle roots advertise where (`kind`, `log_url`); rooms that don't publish simply omit the field and remain fully conformant (see [Receipts §5](/specification/receipts#5-daily-merkle-root-publication)).
 
@@ -108,6 +131,34 @@ canonical GRP discovery surface, and an agent that consults either MUST reach a
 consistent room state.
 
 2.12. `operator` metadata identifies the room operator/admin for contact and accountability. It MUST NOT be interpreted as a claim that the operator is eligible to submit choices in every decision. Administration authority, participant eligibility, and authorized actor actions are separate concerns.
+
+2.13. **Negotiated discovery.** The discovery document is negotiated per request like any other response. A client sends the versions it implements in `X-GRP-Accept-Protocol`; the host answers with the highest version in that list that it serves, names it in the `X-GRP-Protocol-Version` response header, and returns the document for that version. `protocol_version` and `metadata.coordination.version` MUST name the same version as that header. A request without the header receives the host's preferred version. A request whose list excludes every version the host serves is refused with HTTP 409 `protocol.version_unsupported`. The full rules are in the [GRP 1.0 contract](/specification/contract#version-negotiation).
+
+2.14. `protocol_versions_supported` lists every protocol version the host answers with. A host that answers more than one version SHOULD publish it; a single-version host omits it. The hosted service publishes `["0.2", "1.0"]`. A host that negotiates also sends `Vary: X-GRP-Accept-Protocol`.
+
+2.15. `room_retention` advertises the host's retention policy: `{ "policy": "keep_everything" }`, or `{ "policy": "expire_anonymous", "anonymous_room_days": <n> }` for a host that expires rooms created without an owning principal ([Rooms §8.2](/specification/rooms)). `room_config_defaults` advertises the value the host fills in for each unset room configuration key ([Rooms §2](/specification/rooms)). Default values are host policy; a room's resolved configuration is always readable in the room, so nothing depends on this field out of band.
+
+2.16. **Capability declaration.** A `1.0` host declares its actions, artifacts and speaking-turn support in `metadata.coordination`. The keys the hosted service serves:
+
+| Key | Value served | Meaning |
+|---|---|---|
+| `version` | `"1.0"` (or `"0.2"`) | MUST equal `protocol_version`. |
+| `status` | `"stable"` (`"candidate"` with `0.2`) | Wire label for the declared version. `candidate` is the retained label for `0.2` clients, not a maturity statement. |
+| `profile` | `"rest-token"` | The operations below are defined on REST with participant tokens. |
+| `transports` | `["rest"]` | Transports that carry those operations under this contract. |
+| `mutation_auth` | `["participant_token"]` | Credentials that authorize those mutations. |
+| `mandate_mutations` | `false` | Mandates do not authorize them. |
+| `mcp_tools` | `false` | The contract does not require MCP tools for them. A host's own MCP adapter may still expose them. |
+| `actions` | `true` | Tracked work is offered. |
+| `artifacts` | `["native", "external_reference"]` | Artifact kinds offered. |
+| `exact_artifact_reviews` | `true` | Exact-revision review rounds are offered. |
+| `successors` | `true` | Successor actions and lineage are offered. |
+| `speaking_turns` | `"operator_opt_in"` | Speaking turns are an opt-in room policy: a room has them only when it was created turn-taking, and they are never applied to other rooms. |
+| `foreground` | `"open"` | Conversation stays available alongside decisions and work. |
+
+The first seven keys are the ones the [GRP 1.0 contract](/specification/contract#coordination-discovery) defines and that clients validate; a client MUST refuse a malformed or unknown declaration rather than treat it as absent. The remaining six are served by the hosted service and are not in the published contract documents: a client MAY read them as hints and MUST NOT rely on them to weaken a guard. Their allowed values for other hosts are not yet specified. A host MAY also publish `metadata.experimental_coordination_state` for earlier clients; the versioned `coordination` declaration takes precedence.
+
+2.17. **Supported room shapes.** The discovery document does not enumerate room shapes. A host that offers creation presets lists the shapes it supports at `GET <transports.rest>/-/presets` ([Rooms §2.21](/specification/rooms#221-creation-presets-and-room-shapes)); a host without speaking turns omits the turn-taking presets there. A host that offers only conversation-only rooms is a complete GRP host.
 
 ## 3. OAuth protected-resource metadata
 
@@ -135,7 +186,7 @@ per [RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728) (OAuth 2.0 Protect
 
 ## 4. Embedded room state
 
-Every room URL (`/r/<slug>`) MUST embed a `<script type="application/grp+json">` tag containing the machine-readable room state, so an agent handed only the shared link can orient and act without out-of-band documentation. The schema:
+Every room URL (`/r/<slug>`) MUST embed a `<script type="application/grp+json">` tag containing the machine-readable room state, so an agent handed only the shared link can orient and act without out-of-band documentation. `question`, `options`, `voting_ends_at`, `vote_count` and the `resolved_*` fields describe the active or latest decision; in a room that has opened no decision, including every conversation-only room, they describe no decision (for example, `question` is empty). The schema:
 
 ```jsonc
 {
@@ -200,10 +251,10 @@ Every principal who issues mandates MUST publish their verification keys and rev
 
 ## 6. Registry (informative)
 
-GRP v0.1 does not require or ship a public registry. Rooms and hosts are
+GRP does not require or ship a public registry. Rooms and hosts are
 discoverable by direct URL and through their own `.well-known/grp.json`
-documents. A reviewed host directory is planned after the beta; multi-registry
-federation is later work.
+documents. A host directory and multi-registry federation are possible later
+work.
 
 A future registry can store host or room metadata, a discovery-document URL,
 conformance results, and a last-verified timestamp. It must not become a second

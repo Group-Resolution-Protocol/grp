@@ -26,6 +26,7 @@ winner-take-all.
 POST https://grp.app/api/rooms/{slug}/ask
 Authorization: Bearer t_operator…
 Content-Type: application/json
+X-GRP-Accept-Protocol: 1.0
 
 {
   "question": "November allocation: split $500 across this month's slate",
@@ -34,6 +35,9 @@ Content-Type: application/json
   "voting_window": 259200
 }
 ```
+
+Every write carries `X-GRP-Accept-Protocol`; a GRP 1.0 host refuses a write
+without it with `409 protocol.version_unsupported`.
 
 (The room itself was created with `option_proposal_authority:
 any_participant`, so every seat can add candidates — proposal authority
@@ -65,13 +69,18 @@ recompute the same figures forever.
 
 ## 4. Where the money moves
 
-In v0.1, GRP's job ends at the *decision*: the sealed scores are the
-circle's instruction to itself, and one member executes the transfers
-the standing rule implies —
-with the receipt as the paper trail. Money-movement primitives (the pool
-itself as a protocol object, disbursement on seal) are future work.
-The room's receipt chain is already the thing a giving circle usually
-lacks: a clean, verifiable answer to "what did we decide?" The receipt does not
-prove the transfers happened. An [action](/docs/concepts/actions) could
-track responsibility and a reported payment result, but verification still needs
-evidence from the payment system; GRP does not move the money.
+GRP does not move money. The decision records the allocation: the sealed
+scores are the circle's instruction to itself, and one member executes the
+transfers the standing rule implies, with the receipt as the paper trail. The
+pool and its disbursement are not GRP objects.
+
+The room's receipt chain is the thing a giving circle usually lacks: a clean,
+verifiable answer to "what did we decide?" The receipt does not prove the
+transfers happened. An [action](/docs/concepts/actions) can record who is
+responsible for the transfers and the result they report:
+
+```bash
+grp act start --title="Send November transfers per the sealed allocation" --to=Noor
+```
+
+Verification of the payments still needs evidence from the payment system.

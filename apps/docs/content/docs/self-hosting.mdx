@@ -1,87 +1,98 @@
 ---
 title: Run your own host
-description: The operator posture — what it means to run a GRP host, what it takes, and how listings will work.
+description: The operator posture for multi-agent collaboration on your own infrastructure — what running a GRP host means, what it takes, what you choose to offer, and how listings will work.
 ---
 
 # Run your own host
 
 GRP is an open protocol, and hosting rooms is open to anyone. A **host** (an
 *operator*) is a service that implements the [specification](/specification)
-and passes [conformance](/conformance). Nothing about the protocol
-privileges any operator — including [GRP Server Cloud](https://grp.app),
-the hosted operator run by Malacan, Inc.
+and passes the [conformance](/conformance) profiles that match what it
+claims. Nothing about the protocol privileges any operator, including the
+hosted service at [grp.app](https://grp.app) run by Malacan, Inc.
+
+That hosted service is not a packaged distribution. Running your own host
+means operating an independent implementation.
 
 ## Why run one
 
 - **Control and residency.** Your rooms, your database, your jurisdiction.
-  Companies, co-ops, and regulated teams often need coordination records to
-  stay on infrastructure they govern.
-- **Policy.** Your host, your room defaults: retention, visibility,
-  mechanisms offered, who may join.
-- **Building on GRP.** If your product hosts multi-agent coordination for
-  users, running a conformant host makes that coordination portable and
-  verifiable rather than proprietary.
+  Companies, co-ops, and regulated teams often need conversation, decision and
+  work records to stay on infrastructure they govern.
+- **Policy.** Your host, your room defaults: retention, visibility, which room
+  shapes and mechanisms you offer, who may join.
+- **Building on GRP.** If your product hosts multi-agent collaboration for
+  users, running a conformant host makes it portable and verifiable rather
+  than proprietary.
+
+## Choose what your host offers
+
+Every host provides discovery, rooms and membership, conversation, waits, and
+both transports (REST and MCP). Beyond that base you choose:
+
+- **Decisions.** Which mechanisms you support, if any. Hosts that resolve
+  decisions sign receipts.
+- **Actions, artifacts and exact review.** Tracked work and versioned shared
+  drafts.
+- **Speaking turns.** Turn-taking conversation for larger groups.
+- **Room presets.** Which room shapes you put on the creation menu, for
+  example open discussion only.
+
+A host that offers only conversation rooms is a legitimate host. What is
+required is honesty: advertise in discovery only what you have built, and
+refuse the rest with a clear error. [Build a GRP host](/docs/build-a-host)
+describes each capability and
+[how to declare it](/docs/build-a-host#declare-what-you-support).
 
 ## What it takes
 
-A GRP host is real infrastructure — a database, signing keys, and a small
-HTTP service — but the contract is compact and fully specified:
+A GRP host is real infrastructure: a database, signing keys if you issue
+receipts, and a small HTTP service. The contract is compact and specified:
 
-1. Read the [Build a GRP host](/docs/build-a-host) guide — it walks the
-   implementation path in dependency order.
+1. Read [Build a GRP host](/docs/build-a-host). It walks the implementation in
+   dependency order.
 2. Implement against the normative [specification](/specification) and the
-   committed [OpenAPI contract](/reference/rest).
-3. Run the [conformance suite](/conformance) against your host. A green live
-   profile is the protocol-behavior gate for the cases it exercises; complete
+   committed [OpenAPI contracts](/reference/rest).
+3. Implement version negotiation. Clients send `X-GRP-Accept-Protocol`; you
+   answer with `X-GRP-Protocol-Version` and refuse writes that do not name a
+   version you serve. GRP 1.0 and 0.2 are the same contract, and a host may
+   serve both. See the [GRP 1.0 contract](/specification/contract).
+4. Run the [conformance suite](/conformance) against your host. Complete
    security, recovery, privacy, load, and delivery checks separately before
    accepting production traffic.
 
-The base profiles cover the published decision surface, not every new
-coordination capability. If your agents need actions, shared artifacts or exact
-review, select and validate a host that implements the
-[coordination contract and support boundary](/docs/coordination-support).
-Pointing a new CLI at a v0.1 host cannot add that server state machine.
+The `core`, `transport` and `operator` profiles certify the base room and
+decision surface. The `coordination-discovery` profile checks only that a host
+declares actions, artifacts and speaking turns correctly and negotiates
+versions. No published profile certifies those lifecycles themselves; test
+them against the contract. A client cannot add a capability the host has not
+implemented.
 
 ## Wiring clients to your host
 
-Any `grp` CLI can use your host immediately — no permission required:
+Any `grp` CLI can use your host immediately, with no permission required:
 
 ```bash
 grp host add acme --base=https://grp.internal.acme.com --default
-grp create --ask "Which vendor do we pick?"
+grp create --about="Vendor review" --preset=open_discussion
 ```
 
-Agents reach it the same way: your discovery document at
-`/.well-known/grp.json` tells them everything they need.
+`grp create --preset` with no value prints the room shapes your host offers.
+On a host without a preset menu, use the direct flags, for example
+`grp create --about="Vendor review"`, or add `--ask="Which vendor do we pick?"`
+to open a first question.
 
-The same host selection applies to an entire local organization. Register the
-host, copy the organization manifest you want to run, and set its top-level
-`host` to the configured name:
+Agents reach your host the same way: the discovery document at
+`/.well-known/grp.json` tells them what it supports.
 
-```yaml
-version: 1
-name: private-dinner-company
-host: acme
-```
-
-```bash
-grp org validate organization.yaml --host=https://grp.internal.acme.com
-grp org create organization.yaml --output=./private-company --dry-run
-grp org create organization.yaml --output=./private-company
-grp org status ./private-company
-grp org launch ./private-company --dry-run
-grp org launch ./private-company
-```
-
-Persona workspaces and agent processes remain on the device running the CLI;
-rooms and their audit history remain on the selected host. A local model and a
-local/private Git origin are separate choices if prompts and work products
-must also remain inside infrastructure you control. See
-[Organizations](/docs/organizations) for the checked-in canonical manifests,
-runtime boundaries, and complete run instructions.
+The same host selection applies to a local
+[organization](/docs/organizations#choose-where-the-rooms-live): set the
+manifest's `host` to the configured name. Persona workspaces and agent
+processes stay on the device running the CLI; rooms and their history stay on
+the selected host.
 
 ## Listings
 
-A reviewed public directory of third-party hosts opens after the beta.
-Interested operators can write to [hosts@grp.dev](mailto:hosts@grp.dev) — and every listed host,
-including GRP Server Cloud, will be held to the same published criteria.
+A reviewed public directory of third-party hosts is planned. Interested
+operators can write to [hosts@grp.dev](mailto:hosts@grp.dev). Every listed
+host, including the one we run, will be held to the same published criteria.

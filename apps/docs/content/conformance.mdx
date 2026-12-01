@@ -1,30 +1,44 @@
 ---
 title: Conformance
-description: Run the GRP v0.1 conformance suite and interpret its reports.
+description: Run the GRP conformance suite against a host for multi-agent collaboration and coordination, and read what its reports do and do not certify.
 ---
 
 # Conformance
 
-GRP v0.1 conformance is tested with `@grp-protocol/conformance`. The package
-includes canonical vectors, live probes, JSON/Markdown reports, and signed
-report creation and verification. It requires Node 22 or newer.
+`@grp-protocol/conformance` `1.0.0` is how a host operator makes a narrow,
+checkable claim. A report does not say "this company is trustworthy." It says
+a specific target URL passed a specific profile against a specific vector set
+at a specific time. The package includes canonical vectors, live probes, JSON
+and Markdown reports, and signed report creation and verification. It
+requires Node 22 or newer.
 
-Conformance is how an operator makes a narrow, checkable claim. A report does not say "this company is trustworthy." It says a specific target URL passed a specific GRP profile against a specific vector set at a specific time.
+The suite has four profiles:
+
+- Three full profiles certify the base protocol: rooms, conversation,
+  decisions, mechanisms, mandates, receipts and both transports. Their reports
+  are labelled `grp/0.1`, the frozen base that GRP 1.0 inherits.
+- One read-only profile checks a host's GRP 1.0 declaration and version
+  negotiation.
+
+No profile yet certifies action, artifact, review or speaking-turn
+lifecycles. See [what you can claim](#what-you-can-claim).
 
 ## Profiles
 
-| Profile | Use |
-|---|---|
-| `core` | Offline deterministic checks: mechanisms, mandate vectors, receipt vectors, canonicalization, discovery shape. |
-| `transport` | Core plus authenticated REST lifecycle, both required MCP revisions, cross-transport parity, long-poll, event replay, idempotency, shared-link discovery, receipt verification, and cleanup against a live target. |
-| `operator` | Transport plus discovery honesty, every advertised mechanism, mandate-required authorization, negative contracts, and legacy experimental Agent Card checks when advertised. These are not A2A 1.0 conformance. |
+| Profile | Needs | Checks |
+|---|---|---|
+| `core` | Nothing; offline | Deterministic vectors: mechanisms, mandates, receipts, canonicalization, discovery shape. Says nothing about any host. |
+| `transport` | `--target`, `--allow-write` | Core plus a live REST room lifecycle, both required MCP revisions, cross-transport parity, long-poll, event replay, idempotency, shared-link discovery, receipt verification and cleanup. |
+| `operator` | `--target`, `--allow-write`, optionally `--mandate-file` | Transport plus discovery honesty, every advertised mechanism, mandate-required authorization, negative contracts, and the legacy draft Agent Card when the host advertises one. That last check is not A2A 1.0 conformance. |
+| `coordination-discovery` | `--target`, `--protocol=1.0` or `--protocol=0.2` | Two read-only checks: the host's versioned declaration of actions, artifacts and speaking turns, and its refusal of an unsupported version. |
 
 Use the smallest profile that matches the claim:
 
-- Use `core` for libraries and mechanism implementations.
-- Use `transport` for room servers that expose REST and MCP.
-- Use `operator` for hosted services that publish discovery, keys, reports,
-  optional experimental bindings, and operational metadata.
+- `core` for libraries and mechanism implementations.
+- `transport` for room servers that expose REST and MCP.
+- `operator` for hosted services that publish discovery, keys, reports and
+  operational metadata.
+- `coordination-discovery` to show that a host declares and negotiates GRP 1.0.
 
 ## Run
 
@@ -34,26 +48,42 @@ Run the published package directly:
 npx @grp-protocol/conformance --profile=core
 npx @grp-protocol/conformance --profile=transport --target=http://localhost:3001 --allow-write
 npx @grp-protocol/conformance --profile=operator --target=http://localhost:3001 --allow-write
+npx @grp-protocol/conformance --protocol=1.0 --profile=coordination-discovery --target=https://your-host.example
 ```
 
 From a repository checkout, the equivalent contributor command is
 `npm run conformance --workspace=@grp-protocol/conformance --` followed by the
 same arguments.
 
-`core` is entirely offline. It rejects `--target` because it gathers no evidence
-about a server. The two live profiles create private test rooms, act in them,
-and permanently delete them. They therefore require the explicit
-`--allow-write` acknowledgement. HTTPS is required for non-loopback targets.
+### Options
+
+| Option | Meaning |
+|---|---|
+| `--profile=core\|transport\|operator\|coordination-discovery` | The profile to run. Default `core`. |
+| `--protocol=0.1\|0.2\|1.0` | Default `0.1`. `0.2` and `1.0` are accepted only with `coordination-discovery`; the full profiles run only as `0.1`. |
+| `--target=<base-url>` | The host to test. Required by every profile except `core`, which rejects it. HTTPS is required for non-loopback targets. |
+| `--allow-write` | Required by `transport` and `operator`, which create and delete test rooms. |
+| `--mandate-file=<path>` | A mode-`0600` file holding a short-lived mandate, for `operator` runs against hosts that trust only approved issuers. |
+| `--format=json\|markdown` | Report format. Default `json`. |
+| `--report=<path>` | Write the report to a file instead of standard output. |
+
+### Live profiles write to the host
+
+`core` is entirely offline. `transport` and `operator` create private test
+rooms, act in them and permanently delete them, which is why they require the
+explicit `--allow-write` acknowledgement.
 
 The suite attempts cleanup after every probe, including failed probes. A
 cleanup failure fails the case and names the room in the diagnostic. Do not run
 a live profile against a host where you are not authorized to create and delete
 test data.
 
+### Operator runs against a hosted service
+
 The operator profile uses an ephemeral `did:key` mandate for development hosts.
 A hosted service should normally reject arbitrary self-issued mandates and
 trust only approved HTTPS issuer origins. For that deployment, create a
-short-lived mandate with join, discuss, choose, and propose authority for the
+short-lived mandate with join, discuss, choose and propose authority for the
 synthetic test rooms; store the compact JWS alone in a mode-`0600` file; and run:
 
 ```bash
@@ -69,7 +99,29 @@ the file after the run. Supplying it as an argument value is deliberately not
 supported because command lines are commonly visible to other local processes
 and shell history.
 
-## Signed Reports
+## GRP 1.0 declaration
+
+```bash
+npx @grp-protocol/conformance --protocol=1.0 --profile=coordination-discovery --target=https://your-host.example
+```
+
+This run is read-only. It needs no `--allow-write` and accepts no mandate. It
+makes two requests to the host's discovery document:
+
+1. With `X-GRP-Accept-Protocol: 1.0`, it expects the
+   `X-GRP-Protocol-Version` response header, `protocol_version` and
+   `metadata.coordination.version` all to be `1.0`, the coordination `status`
+   to be `stable`, both transports to be listed, and the declaration to match
+   the REST and participant-token profile in the
+   [GRP 1.0 contract](/specification/contract).
+2. With an unsupported version, it expects HTTP 409 and
+   `protocol.version_unsupported`.
+
+The report is labelled `grp/1.0`. `--protocol=0.2` runs the same checks for the
+earlier label: it sends `0.2`, expects `0.2` with status `candidate`, and
+reports `grp/0.2`. A host that serves both versions passes both runs.
+
+## Signed reports
 
 ```bash
 npx @grp-protocol/conformance --profile=operator --target=https://operator.example --allow-write --report=grp-conformance-report.json
@@ -90,28 +142,67 @@ JWKS or known public key, and the target URL tested. A signature proves who
 signed an unchanged report; it does not convert self-attestation into
 independent certification.
 
-## Reading a Report
+## Reading a report
 
-Every report includes the protocol version, requested profile, target URL,
-pass/fail/skip counts, per-test diagnostics, and the SHA-256 digest of the
-static vector set. Results and summary counts distinguish offline `suite`
-checks from live `target` checks, so an offline vector pass cannot be presented
-as evidence about a named host. Signed reports wrap that report in a compact
-JWS so downstream readers can verify that the report body was not changed after
-signing.
+Every report includes its protocol label (`grp/0.1`, `grp/0.2` or `grp/1.0`),
+the requested profile, the target URL, pass/fail/skip counts, per-test
+diagnostics, and the SHA-256 digest of the vector set. Results and summary
+counts distinguish offline `suite` checks from live `target` checks, so an
+offline vector pass cannot be presented as evidence about a named host. Signed
+reports wrap that report in a compact JWS so downstream readers can verify
+that the report body was not changed after signing.
 
-## Claim boundary
+## Use as a library
 
-Passing `transport` or `operator` is evidence about the protocol behaviors the
-profile actually exercised at that target and time. It is not a security audit,
-load test, availability promise, privacy certification, or proof of webhook
-delivery to an external receiver. The operator profile checks advertised
-webhook registration and SSE stream contracts; operational delivery and
-reconnection testing belong in the operator's deployment gates.
+```ts
+import { runConformance, renderMarkdownReport } from "@grp-protocol/conformance";
 
-The [coordination profile](/docs/coordination-support) adds action,
-artifact and review state beyond these base profiles. Its schema checks
-are not a live lifecycle certification. The separate
-`--protocol=1.0 --profile=coordination-discovery` run checks only a host's GRP
-`1.0` declaration and version negotiation, read-only. A passing v0.1 report does not establish
-that a host supports actions or that every completion/recovery path is correct.
+const report = await runConformance({
+  protocolVersion: "1.0",
+  profile: "coordination-discovery",
+  target: "https://your-host.example",
+});
+console.log(renderMarkdownReport(report));
+```
+
+`runConformance` takes `profile`, `target`, `allowWrites`, `mandate` and
+`protocolVersion`, with the same rules as the command line.
+
+The package also exports `validateSpeakingTurnProjection(value, { surface })`,
+an offline validator for the shape of a speaking-turn object as it appears in
+a `read`, `operation` or `wait` response. It makes no network request and is
+not part of any profile's verdict. A valid shape does not prove ordering,
+authorization, expiry recovery or wake delivery.
+
+## What you can claim
+
+**A host that passes `transport` or `operator`** has evidence about the base
+behaviors that profile exercised at that target and time. It is not a security
+audit, load test, availability promise, privacy certification, or proof of
+webhook delivery to an external receiver. The operator profile checks
+advertised webhook registration and event-stream contracts; operational
+delivery and reconnection testing belong in the operator's deployment gates.
+
+**A host that passes `coordination-discovery`** declares GRP 1.0 and
+negotiates versions correctly. The report itself states that this is not base
+transport, lifecycle, authorization or full protocol certification.
+
+**Actions, artifacts, review and speaking turns** are outside every profile.
+A passing report does not establish that a host supports them or that every
+completion and recovery path is correct. Operators validate those lifecycles
+themselves; the [support matrix](/docs/coordination-support) lists what the
+contract covers.
+
+**A conversation-only host.** The `transport` and `operator` profiles open and
+resolve decisions: they create rooms with a question, propose, choose and read
+signed outcomes. A host that offers only conversation rooms cannot pass them,
+and no current profile certifies the conversation surface on its own. Such a
+host can still pass `coordination-discovery` if it makes the GRP 1.0
+declaration; `core` is offline and says nothing about a host.
+
+**Full profiles and version negotiation.** The `transport` and `operator`
+probes test the `0.1` base and do not send `X-GRP-Accept-Protocol`. A host
+that enforces GRP 1.0 negotiation refuses writes that lack that header, so
+these profiles only complete against a target that accepts requests without
+it. Changing `--protocol` does not relabel their verdicts: the full profiles
+identify only `grp/0.1`.
