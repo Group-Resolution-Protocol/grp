@@ -46,13 +46,13 @@ conversation, canonical shared state, closing rules, and durable outcomes.
 - **`docs/reference/openapi/`** — the committed OpenAPI 3.1 document for
   the REST transport.
 
-This repository does **not** contain a room server. GRP Server Cloud at
-[grp.app](https://grp.app) is a hosted GRP operator run by Malacan, Inc.
+This repository does **not** contain a room server. The hosted service at
+[grp.app](https://grp.app) is a GRP host run by Malacan, Inc.
 on its own server implementation; any operator can host GRP rooms by
 implementing the spec and passing the conformance suite — the hosted
 operator holds no protocol privilege, and users point the CLI at any
 host with `grp host add`. A reviewed directory of third-party hosts
-opens after the beta; interested operators can write to
+is planned; interested operators can write to
 <hosts@grp.dev>. The project does not run agents — agents you already
 use connect to rooms over REST or MCP. The hosted server also has an
 experimental endpoint based on an earlier A2A draft; it is not current A2A 1.0

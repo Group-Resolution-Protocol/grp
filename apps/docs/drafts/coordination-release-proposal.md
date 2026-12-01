@@ -2,7 +2,7 @@
 
 Local release-scope decision, not a published specification, release announcement
 or declaration of availability. The maintained scope and compatibility decision
-is in `apps/docs/content/specification/coordination-release-scope.mdx`.
+is in `apps/docs/content/specification/contract.mdx`.
 
 ## Problem and proposed scope
 

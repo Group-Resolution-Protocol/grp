@@ -1,11 +1,19 @@
 ---
 title: Receipts
-description: Standalone-verifiable signed JWT receipts emitted at decision close.
+description: Standalone-verifiable signed JWT receipts, emitted when a decision resolves and when a room concludes.
 ---
 
 # Receipts
 
 This section is **normative**.
+
+**Scope.** A receipt records a resolved decision or the conclusion of a room.
+Decisions are optional, so a conversation-only room has no decision receipts;
+its only receipt is the conclusion receipt, if it is concluded. Conversation,
+action completion, artifact revisions, exact reviews and speaking turns do not
+produce receipts in GRP `1.0`: a receipt is not proof that tracked work was
+carried out. Receipts carry no protocol version; a receipt issued under an
+earlier version verifies unchanged.
 
 ## 1. Receipt format
 
@@ -33,7 +41,14 @@ Payload (decoded):
     "room_id": "<room URL>",
     "mechanism": {
       "kind": "<mechanism id>",
-      "parameters": { "question": "<string>", "options": ["<string>", ...] }
+      // The effective engine parameters the decision ran with, so the
+      // result can be replayed (see Mechanisms §4.1), plus the question.
+      "parameters": {
+        "question": "<string>",
+        "options": ["<string>", ...],
+        "quorum": <number>, "pass_threshold": <number>, "tie_break": "<string>", /* … */
+        "agreement": true            // present only on agreement decisions
+      }
     },
     "windows": {
       "deliberation_started_at": "<ISO 8601>",
@@ -43,12 +58,18 @@ Payload (decoded):
     },
     "deliberation_message_count": <integer>,
     "votes": [<vote-summary>, ...],
-    "overrides": [], // reserved — always empty at v0.1
+    "abstentions": [<abstention>, ...], // present only when non-empty (§2.4)
+    "overrides": [],                    // empty except on a canceled decision (§6.3)
     "outcome": {
       "status": "completed" | "rejected" | "tied" | "no_quorum" | "canceled",
       "winning_option": "<option>" | null,
       "tallies": { "<option>": <number>, ... },
-      "diagnostics": { "cast_votes": <integer>, "eligible_voters": <integer> }
+      "diagnostics": {
+        "cast_votes": <integer>,
+        "participating_voters": <integer>,  // cast choices plus abstentions
+        "abstentions": <integer>,
+        "eligible_voters": <integer>
+      }
     },
     "prev_hash": "sha256:<hex>" | null,
     "sequence": <integer>,
@@ -88,11 +109,13 @@ Each entry in `grp.votes` MUST be:
 
 2.3. Rooms configured `choice_visibility: "never"` MUST emit aggregate-only receipts: `grp.votes` is empty and only `grp.outcome.tallies` records the result.
 
+2.4. **Abstentions.** A formal abstention ([Decisions §3.8](/specification/decisions)) MUST appear in `grp.abstentions`, which is present when at least one exists. Each entry is `{ "agent_id", "reason", "declared_at", "mandate_ref" }`, with `agent_id` and `mandate_ref` following §2.1 and §2.2. Abstentions are recorded under every `choice_visibility` setting.
+
 ## 3. Deliberation record
 
 3.1. `grp.deliberation_message_count` MUST record the number of discussion messages attached to the decision at close.
 
-3.2. `grp.deliberation_root` is OPTIONAL at v0.1: when present it MUST be the Merkle root of all deliberation messages at decision close, with each leaf the SHA-256 of the JCS-canonicalized message body, per the canonical `@grp-protocol/audit` implementation (see [Open source](/open-source)). GRP Server Cloud does not yet emit it for URL-room receipts.
+3.2. `grp.deliberation_root` is OPTIONAL: when present it MUST be the Merkle root of all deliberation messages at decision close, with each leaf the SHA-256 of the JCS-canonicalized message body, per the canonical `@grp-protocol/audit` implementation (see [Open source](/open-source)). The hosted service at grp.app does not yet emit it.
 
 ## 4. Hash chain
 
@@ -106,7 +129,7 @@ Each entry in `grp.votes` MUST be:
 
 ## 5. Daily Merkle root publication
 
-5.1. A conforming room SHOULD publish a daily Merkle root of all that day's receipts to a public audit log. Sigstore Rekor (`rekor.sigstore.dev`, `hashedrekord` entry type) is the reference choice. The receipt format is log-agnostic; conformance only requires *some* append-only Merkle log with inclusion proofs. GRP Server Cloud contains the publisher machinery but does not advertise this capability until a verifier can fetch the receipt-to-day proof and close the inclusion loop.
+5.1. A conforming room SHOULD publish a daily Merkle root of all that day's receipts to a public audit log. Sigstore Rekor (`rekor.sigstore.dev`, `hashedrekord` entry type) is the reference choice. The receipt format is log-agnostic; conformance only requires *some* append-only Merkle log with inclusion proofs. The hosted service contains the publisher machinery but does not advertise this capability until a verifier can fetch the receipt-to-day proof and close the inclusion loop.
 
 5.2. Implementations that do not publish to an audit log MUST omit the `audit_log` field from their `.well-known/grp.json` (or set `audit_log.kind: "none"` if they prefer the explicit form). Rooms that don't publish are fully conformant; they simply don't expose the additional audit surface.
 
@@ -115,6 +138,8 @@ Each entry in `grp.votes` MUST be:
 6.1. When a mechanism fails (quorum unmet, tie under the configured tie-break, no option clearing the pass threshold), the room MUST emit a receipt with `grp.outcome.status` recording the failure mode (`no_quorum`, `tied`, `rejected`, or `canceled`) and `grp.outcome.diagnostics` recording the cast/eligible counts.
 
 6.2. Failure receipts MUST be signed and chained identically to completion receipts. Verifiers MUST treat them as on-record terminations of the decision.
+
+6.3. **Canceled decisions.** A decision ended by administrative cancellation ([Decisions §8.2](/specification/decisions)) MUST emit a receipt with `grp.outcome.status: "canceled"`, a null `winning_option`, and one `grp.overrides` entry attributing the act: `{ "by", "reason", "fired_at", "authority_source" }`, where `by` is the actor's DID or participant urn and `authority_source` names the room authority exercised (for example `conclusion_authority:operator`). The receipt signs the decision's effective parameters and preserves the choices and abstentions already recorded, subject to `choice_visibility`.
 
 ## 7. Verification protocol
 

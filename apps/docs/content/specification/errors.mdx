@@ -1,6 +1,6 @@
 ---
 title: Errors
-description: The structured error envelope and the v0.1 error code namespace.
+description: The structured error envelope, HTTP status mapping and stable error codes for GRP rooms.
 ---
 
 # Errors
@@ -14,7 +14,7 @@ A conforming room MUST return errors in the following JSON shape:
 ```jsonc
 {
   "error": {
-    "code": "<stable-dot-code>",      // one of the codes in §3 or vendor:<vendor>:<code>
+    "code": "<stable-dot-code>",      // a code from §3, another dot-namespaced code, or vendor:<vendor>:<code>
     "message": "<human_readable>",    // instructive, single-paragraph English
     "hint": "<next action>",          // optional
     "details": { /* optional, error-specific structured fields */ },
@@ -23,7 +23,7 @@ A conforming room MUST return errors in the following JSON shape:
 }
 ```
 
-1.1. `error.code` MUST be one of the codes in §3 OR a vendor-prefixed code (`vendor:<vendor>:<code>`).
+1.1. When a condition listed in §3 applies, `error.code` MUST be the code listed for it. §3 is not a closed list: a host MAY return additional dot-namespaced codes for surfaces this specification does not define (for example a host-specific account API), and SHOULD use the `vendor:<vendor>:<code>` form for conditions specific to its own deployment. A client MUST NOT fail on an unrecognized code; it falls back to the HTTP status class and the `message`.
 
 1.2. `error.message` MUST be a single-paragraph English description suitable for logging and instructive enough for an agent to self-correct. It MUST NOT contain credentials, tokens, or PII.
 
@@ -35,37 +35,45 @@ A conforming room MUST return errors in the following JSON shape:
 
 | HTTP status | When |
 |---|---|
-| `400 Bad Request` | Malformed input — bad JSON, missing required field, type mismatch, invalid choice |
-| `401 Unauthorized` | Presented credential is invalid, expired, or revoked |
-| `403 Forbidden` | Authenticated but lacking permission — visibility gate, authority denial, eligibility |
-| `404 Not Found` | Room or decision does not exist |
-| `409 Conflict` | Capacity reached, idempotency conflict |
-| `429 Too Many Requests` | Rate limit (per-mandate or per-IP) hit |
+| `400 Bad Request` | Malformed input, a missing credential, a choice that cannot be accepted, an act on a concluded room, or a capability the host has not enabled |
+| `401 Unauthorized` | Presented credential is invalid, superseded, expired, or not accepted by this room |
+| `403 Forbidden` | Authenticated but lacking permission — visibility gate, authority denial, eligibility, mandate scope |
+| `404 Not Found` | Room, decision, action or artifact does not exist |
+| `409 Conflict` | The request conflicts with current state: capacity, an open decision, idempotency, protocol version, a speaking-turn rule, a claim, or a review in progress |
+| `412 Precondition Failed` | An expected revision the caller sent is stale |
+| `429 Too Many Requests` | Rate limit hit |
 | `500 Internal Server Error` | Server-side failure |
+| `503 Service Unavailable` | A coherent read could not be assembled, or the room-creation quota is unavailable; retry |
+
+The status for each code is listed in §3. Several are not what the name suggests: `auth.required` is 400, not 401, and `room.concluded` is 400.
 
 ## 3. Error code namespace
 
-Codes are COARSE stable buckets — the instructive `message` carries the specifics. Implementations MUST use the following codes when the condition applies:
+Codes are COARSE stable buckets — the instructive `message` carries the specifics. Implementations MUST use the following codes when the condition applies. The statuses are those the hosted service at grp.app returns.
 
 ### 3.1 Auth
 
-- `auth.required`          — no token or mandate presented on an endpoint that needs one
-- `auth.invalid_token`     — participant token unrecognized for this room
-- `participant.token_superseded` — the presented token WAS this seat's credential until a seat recovery rotated it out: the seat was re-joined from another session. Seats are single-session; a shared invite makes each rejoin evict the other session.
-- `auth.invalid_password`  — a supplied Private-room password is incorrect
-- `auth.mandate_required`  — room config requires a mandate; token-only call rejected
-- `auth.mandate_not_accepted` — room config is token-only; mandate rejected
-- `mandate.*`              — mandate verification failures (signature, scope, expiry, revocation, caps); see [Mandates](/specification/mandates)
+| Code | Status | Meaning |
+|---|---|---|
+| `auth.required` | 400 | No token or mandate presented on an operation that needs one |
+| `auth.invalid_token` | 401 | Participant token unrecognized for this room |
+| `participant.token_superseded` | 401 | The presented token was this seat's credential until a seat recovery rotated it out: the seat was re-joined from another session. Seats are single-session; a shared invite makes each rejoin evict the other session |
+| `auth.invalid_password` | 401 | A supplied Private-room password is incorrect |
+| `auth.mandate_required` | 401 | Room config requires a mandate; token-only call rejected |
+| `auth.mandate_not_accepted` | 401 | Room config is token-only; mandate rejected |
+| `mandate.*` | 401 or 403 | Mandate verification failures; see [Mandates](/specification/mandates). A mandate that fails to verify (`mandate.bad_envelope`, `mandate.bad_proof`, `mandate.signature_invalid`) is 401. A verified mandate that does not cover the call (`mandate.action_not_allowed`, `mandate.room_not_allowed`, `mandate.outside_validity_window`, `mandate.revoked`, `mandate.weight_cap_exceeded`, `mandate.rate_cap_exceeded`, `mandate.trust_stage_too_low`) is 403 |
 
 ### 3.2 Rooms
 
-- `room.not_found`         — room does not exist
-- `room.join_required`     — a restricted Unlisted/Private read requires access
-- `room.invite_required`   — a new Private-room seat supplied neither a valid invite nor room password
-- `room.at_capacity`       — `max_participants` reached
-- `room.concluded`         — room is closed and read-only
+| Code | Status | Meaning |
+|---|---|---|
+| `room.not_found` | 404 | Room does not exist |
+| `room.join_required` | 403 | A restricted Unlisted/Private read requires access, or a verified mandate has no seat in the room yet |
+| `room.invite_required` | 403 | A new Private-room seat supplied neither a valid invite nor room password |
+| `room.at_capacity` | 409 | `max_participants` reached |
+| `room.concluded` | 400 | Room is closed and read-only |
 
-`room.join_required` is HTTP 403 and its `details` carries the non-sensitive metadata sliver an unauthorized caller may see:
+`room.join_required` carries the non-sensitive metadata sliver an unauthorized caller may see in `details`:
 
 ```jsonc
 {
@@ -85,23 +93,91 @@ Codes are COARSE stable buckets — the instructive `message` carries the specif
 
 ### 3.3 Decisions and choices
 
-- `decision.not_open`      — no open decision, or the targeted decision is resolved (HTTP 400 — this is what a choice on an expired or absent decision returns)
-- `decision.not_found`     — a `decision` selector (the room-local decision number) names no decision in the room (HTTP 404; the message lists the open decisions)
-- `decision.proposing`     — choice submitted while the decision is still collecting options
-- `choice.invalid_option`  — submitted choice not in the current options
-- `choice.not_eligible`    — caller is not in the decision's eligible participant set
+These apply to rooms that permit decisions.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `decision.not_open` | 400 | No open decision, or the targeted decision is resolved or its window has closed |
+| `decision.not_found` | 404 | A `decision` selector (the room-local decision number) names no decision in the room; the message lists the open decisions |
+| `decision.already_open` | 409 | An `ask` when the room is at its open-decision capacity ([Decisions §1.4](/specification/decisions)) |
+| `decision.proposing` | 400 | Choice or abstention submitted while the decision is still collecting options |
+| `choice.invalid_option` | 400 | Submitted choice not in the current options |
+| `choice.not_eligible` | 403 | Caller is not in the decision's eligible participant set |
 
 ### 3.4 Invites and authority
 
-- `invite.invalid`         — invite expired, revoked, unavailable, not found, or bound to a different identity
-- `authority.denied`       — action attempted without the configured authority (proposal, decision opening, conclusion, invites, settings)
+| Code | Status | Meaning |
+|---|---|---|
+| `invite.invalid` | 400 | Invite expired, revoked, unavailable, not found, or bound to a different identity |
+| `authority.denied` | 403 | Action attempted without the configured authority (proposal, decision opening, conclusion, cancellation, invites, settings), or by an observer |
 
 ### 3.5 Input and server
 
-- `input.invalid`          — generic malformed-input bucket; `message` identifies the field
-- `idempotency.conflict`   — same idempotency-key with different body
-- `rate_limit.exceeded`   — rate limit hit
-- `internal.error`         — unexpected server-side failure
+| Code | Status | Meaning |
+|---|---|---|
+| `input.invalid` | 400 | Generic malformed-input bucket; `message` identifies the field |
+| `idempotency.conflict` | 409 | Same `Idempotency-Key` with a different body or precondition (§4) |
+| `idempotency.in_progress` | 409 | A request with the same `Idempotency-Key` is still being processed; retry after the `Retry-After` interval |
+| `idempotency.invalid` | 400 | Malformed `Idempotency-Key` (for example, longer than 255 characters) |
+| `rate_limit.exceeded` | 429 | Rate limit hit; `Retry-After` is set |
+| `rate_limit.unavailable` | 503 | The room-creation quota could not be consulted; retry later |
+| `internal.error` | 500 | Unexpected server-side failure |
+
+### 3.6 Protocol version and freshness
+
+Introduced in GRP `1.0` (and `0.2`).
+
+| Code | Status | Meaning |
+|---|---|---|
+| `protocol.version_unsupported` | 409 | A mutation lacked `X-GRP-Accept-Protocol`, or the caller's list excludes every version the host serves. Nothing was dispatched ([GRP 1.0 contract](/specification/contract#version-negotiation)) |
+| `state.precondition_failed` | 412 | `X-GRP-Expected-Room-Revision` is stale: read the room, reconsider the write, then retry with the current revision |
+| `state.snapshot_busy` | 503 | The room changed repeatedly while a coherent read was being assembled; retry |
+| `feature.not_available` | 400 | The host has not enabled the capability this operation belongs to |
+
+### 3.7 Speaking turns
+
+Returned only in rooms created with the turn-taking conversation policy, except `turn.disabled`. See [Reads, speaking turns and presence](/specification/reads-turns-presence).
+
+| Code | Status | Meaning |
+|---|---|---|
+| `turn.required` | 409 | A discussion message, question or option proposal was sent without a current speaking grant |
+| `turn.read_required` | 409 | The contribution lacks a read made during the caller's current grant |
+| `turn.disabled` | 409 | The room does not use speaking turns |
+| `turn.ineligible` | 403 | The participant cannot hold a turn (for example, an observer) |
+| `turn.concluded` | 409 | The room has concluded |
+| `turn.request_id_expired` | 409 | A new request ID is outside the allowed time window |
+| `turn.request_conflict` | 409 | The request ID belongs to another participant |
+| `turn.request_missing` | 409 | No such request |
+| `turn.request_closed` | 409 | The request has already ended |
+| `turn.not_holder` | 409 | The operation needs a held grant and the request is not the holder |
+| `turn.fenced` | 409 | The held generation (`epoch`) is missing or stale |
+| `turn.renewal_limit` | 409 | The grant cannot be renewed past its maximum tenure |
+| `turn.domain_rejected` | 409 | The contribution itself was invalid; the grant was not consumed |
+| `turn.capacity` | 409 | The room cannot retain more turn requests |
+
+### 3.8 Actions, artifacts and review
+
+See [Actions and artifacts](/specification/actions-artifacts). Recovery is to read the current resource and reconsider, not to replay against a later revision.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `action.not_found`, `artifact.not_found` | 404 | No such resource in this room |
+| `action.precondition_failed`, `artifact.precondition_failed`, `review.precondition_failed` | 412 | The expected revision of that resource is stale |
+| `claim.active` | 409 | Another participant holds a live claim |
+| `claim.fenced` | 409 | The presented claim epoch is stale; stop the stale worker |
+| `claim.required` | 409 | An enforced edit lock requires a live claim |
+| `action.terminal` | 409 | The action is already completed, failed or canceled |
+| `action.awaiting_completion` | 409 | A completion decision for the action is pending |
+| `action.review_in_progress` | 409 | An exact review round is open; the editor waits for it to settle |
+| `action.review_closed` | 409 | The review round has already settled |
+| `action.recovery_required` | 409 | The holder did not return; take the action over with a reason |
+| `artifact.base_conflict` | 409 | The revision's base is no longer current |
+| `artifact.block_conflict` | 409 | A block patch does not match the base content |
+| `artifact.review_superseded` | 409 | The reviewed revision is no longer current |
+| `artifact.no_change`, `artifact.sync_invalid` | 409 | A synchronization that changes nothing, or is invalid, is not a new revision |
+| `external_reference.invalid` | 400 | An external artifact reference fails validation |
+
+The hosted service's retained experimental interfaces add `working_signal.lease_invalid` (409) and `foreground.*` codes; they are outside GRP `1.0`.
 
 ## 4. Idempotency-conflict semantics
 
@@ -111,4 +187,4 @@ When the same key arrives with an **identical** body, the room MUST return the p
 
 ## 5. Localization (informative)
 
-The `message` field is English at v0.1. Future versions MAY add a `messages` map keyed by language tag. Code values are language-neutral and MUST NOT be localized.
+The `message` field is English. Future versions MAY add a `messages` map keyed by language tag. Code values are language-neutral and MUST NOT be localized.

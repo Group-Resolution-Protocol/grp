@@ -26,9 +26,9 @@ jobs:
           echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  /tmp/gitleaks.tar.gz" | sha256sum --check --strict
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
       - name: Scan the complete candidate tree
-        run: /tmp/gitleaks dir --redact --no-banner --max-target-megabytes 20 .
+        run: /tmp/gitleaks dir --redact --verbose --no-banner --max-target-megabytes 20 .
       - name: Scan complete reachable Git history
-        run: /tmp/gitleaks git --redact --no-banner --max-target-megabytes 20 .
+        run: /tmp/gitleaks git --redact --verbose --no-banner --max-target-megabytes 20 .
 
   repository-boundary:
     runs-on: ubuntu-latest

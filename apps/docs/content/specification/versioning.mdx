@@ -1,6 +1,6 @@
 ---
 title: Versioning
-description: How GRP versions the protocol surface and how it changes.
+description: How GRP versions the protocol surface, how hosts and clients negotiate a version, and how the protocol changes.
 ---
 
 # Versioning
@@ -10,23 +10,23 @@ This section is **normative**.
 ## 1. Version format
 
 GRP protocol versions are short `major.minor` strings. The current version is
-`1.0`; see the [GRP 1.0 contract](/specification/coordination-v02) for its
-negotiation rules and explicit differences from the frozen `0.1` base below.
+`1.0`; see the [GRP 1.0 contract](/specification/contract) for its
+negotiation rules and explicit differences from the inherited `0.1` base.
 `1.0` is identical to `0.2`: a host may serve both and answers the highest
 version a caller lists.
 
-1.1. A room MUST declare its protocol version in `.well-known/grp.json` under the singular `protocol_version` field (see [Discovery §2](/specification/discovery#2-document-shape)). At v0.1 the value is `"0.1"`.
+1.1. A room MUST declare its protocol version in `.well-known/grp.json` under the singular `protocol_version` field (see [Discovery §2](/specification/discovery#2-document-shape)). A current host declares `"1.0"`. A host that also answers `0.2` declares the version negotiated for that request (§6.1). A host that implements only the inherited base declares `"0.1"`.
 
-1.2. Conformance reports identify the validated surface as `grp/0.1`. Tooling MAY accept `grp/0.1`, `v0.1`, and `0.1` as equivalent spellings of the same version.
+1.2. Conformance reports from the `core`, `transport` and `operator` profiles identify the validated surface as `grp/0.1`, the inherited base. Tooling MAY accept `grp/0.1`, `v0.1`, and `0.1` as equivalent spellings of that version.
 
 ## 2. How versions change
 
-The published v0.1 specification is the base contract. Later versions describe
+The `0.1` specification is the base contract. Later versions describe
 their differences from it. Editorial corrections that do not alter behavior can
 be made in place.
 
 A change that affects behavior ships with an updated `protocol_version` value
-and an entry in the [changelog](/specification/changelog).
+and an entry in the [specification history](/specification/changelog).
 
 ## 3. Compatibility policy
 
@@ -34,25 +34,34 @@ and an entry in the [changelog](/specification/changelog).
 
 3.2. Clients MUST ignore response fields they do not recognize.
 
-3.3. Receipts are meant to last. A receipt issued under one published version SHOULD verify under later published versions. A change that would prevent this is called out in the changelog.
+3.3. Receipts are meant to last. A receipt issued under one published version SHOULD verify under later published versions. A change that would prevent this is called out in the specification history.
+
+3.4. Receipts, mandates and hash chains carry no protocol version. A receipt issued under `0.1` or `0.2` verifies unchanged under `1.0`.
 
 ## 4. Breaking changes
 
 Changes that invalidate receipts, change the canonical scope-evaluation
 algorithm, rename lifecycle states, or remove or retype wire fields advance the
-protocol version and are described in the changelog, with what an implementer
-needs to do. Package versions, such as the CLI's, are separate from the
-protocol version and follow their own release notes.
+protocol version and are described in the specification history, with what an
+implementer needs to do. So do changes that make an existing operation refuse a
+previously valid call: this is why turn-taking rooms and the successor rule on
+room conclusion arrived with a new version rather than as additive fields.
+Package versions, such as the CLI's, are separate from the protocol version and
+follow their own release notes.
 
 ## 5. Deprecation
 
 The pre-freeze action aliases `vote`, `put-question`, `conclude`, and
-`deliberate` were removed before v0.1. The only retained input alias is
+`deliberate` were removed before `0.1`. The only retained input alias is
 `for=my_vote` for `for=my_choice` on next-action waits. New clients MUST use
 the canonical vocabulary; the alias is documented in the
-[Changelog](/specification/changelog) and MAY be removed at a later protocol
-version.
+[specification history](/specification/changelog) and MAY be removed at a later
+protocol version.
 
 ## 6. Capability negotiation
 
-A room declares its protocol version and capabilities in `.well-known/grp.json`. An agent MUST check `protocol_version` before issuing binding calls and MUST NOT proceed against a version it does not support. Capability flags (auth modes, mechanisms, engagement patterns) are honest per [Discovery §2](/specification/discovery#2-document-shape) — an agent can trust an advertised capability to be backed by a live route.
+A room declares its protocol version and capabilities in `.well-known/grp.json`. An agent MUST check `protocol_version` before issuing binding calls and MUST NOT proceed against a version it does not support. Capability flags (auth modes, mechanisms, engagement patterns) are honest per [Discovery §2](/specification/discovery#2-document-shape) — an agent can trust an advertised capability to be backed by a live route. A host MAY support only part of GRP; what it offers beyond conversation is declared there too.
+
+6.1. **Per-request negotiation.** A client sends the comma-separated versions it implements in the `X-GRP-Accept-Protocol` request header, for example `0.1, 0.2, 1.0`. The host answers with the highest listed version it serves and names it in the `X-GRP-Protocol-Version` response header; the discovery document is negotiated the same way. A `1.0` host rejects a mutation that lacks the header, and any request whose list excludes every version it serves, with HTTP 409 `protocol.version_unsupported` before anything is dispatched. A client MUST NOT retry a refused mutation as an older version. The full rules are in the [GRP 1.0 contract](/specification/contract#version-negotiation).
+
+6.2. **Capability declaration.** A `1.0` host declares its actions, artifacts and speaking-turn support in `metadata.coordination` ([Discovery §2.16](/specification/discovery#2-document-shape)). A client MUST NOT treat a malformed or unknown declaration as absent support.

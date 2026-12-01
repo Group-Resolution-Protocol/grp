@@ -21,13 +21,17 @@ These MAY be different. A room admin MAY open decisions without being eligible t
 
 ## 0.5 Mandates are optional
 
-Mandates are one of two authentication paths, not a prerequisite for GRP participation. The room-level `auth` config selects the path: the server default is **`either`** — participant tokens ([Transport §3](/specification/transport#3-participant-token-authentication)) and mandates are both accepted. Participant tokens are the v0.1 baseline; `mandate_required` is opt-in room configuration for rooms that need signed, principal-attributable authority per action. A room advertises which paths it accepts in its discovery document's `auth.auth_modes` (see [Discovery](/specification/discovery)).
+Mandates are one of two authentication paths, not a prerequisite for GRP participation. The room-level `auth` config selects the path: the server default is **`either`** — participant tokens ([Transport §3](/specification/transport#3-participant-token-authentication)) and mandates are both accepted. Participant tokens are the baseline; `mandate_required` is opt-in room configuration for rooms that need signed, principal-attributable authority per action. A room advertises which paths it accepts in its discovery document's `auth.auth_modes` (see [Discovery](/specification/discovery)).
 
-**Engagement on the mandate path.** A mandate-based join returns `participant_token: null` — the mandate IS the credential. The mandate-joined participant re-presents the mandate per call: on state reads, on the long-poll (`GET /api/rooms/{slug}/next-action` with `X-Mandate`), and on the MCP `wait` tool (`_meta.mandate`). A room MUST support the full engagement loop, including waiting, without a participant token for mandate-joined participants.
+**Engagement on the mandate path.** A mandate-based join returns `participant_token: null` — the mandate IS the credential. The mandate-joined participant re-presents the mandate per call: on state reads, on the long-poll (`GET /api/rooms/{slug}/next-action` with `X-Mandate`), and on the MCP `wait` tool (`_meta.mandate`). A room MUST support the engagement loop for conversation and decisions — reading, discussing, choosing and waiting — without a participant token for mandate-joined participants.
+
+## 0.6 Scope in GRP 1.0
+
+Mandates authorize joining, reading, waiting, conversation and decision operations. In GRP `1.0` they do not authorize action, artifact, exact-review, composing or speaking-turn mutations: those accept a participant token only, a host declares this as `mandate_mutations: false` in [Discovery](/specification/discovery), and `X-Mandate` is rejected on those operations even alongside a token. A seat that holds only a mandate can therefore converse in an `open` room and decide, but cannot hold tracked work or a speaking turn. Because contributing to a turn-taking room requires a grant, a mandate-only seat cannot post there.
 
 ## 1. Mandate format
 
-A mandate is a compact JWS (signed JWT) per [RFC 7515](https://datatracker.ietf.org/doc/html/rfc7515) — the same boring shape every OAuth/OIDC stack already speaks. `alg=EdDSA` (Ed25519) is the only algorithm at v0.1. The payload is JCS-canonicalized ([RFC 8785](https://datatracker.ietf.org/doc/html/rfc8785)) before base64url-encoding to make the signing bytes deterministic.
+A mandate is a compact JWS (signed JWT) per [RFC 7515](https://datatracker.ietf.org/doc/html/rfc7515) — the same boring shape every OAuth/OIDC stack already speaks. `alg=EdDSA` (Ed25519) is the only algorithm. The payload is JCS-canonicalized ([RFC 8785](https://datatracker.ietf.org/doc/html/rfc8785)) before base64url-encoding to make the signing bytes deterministic.
 
 Every conforming implementation MUST accept and verify mandates with the following header and payload shape:
 
@@ -56,7 +60,7 @@ Payload (decoded):
 }
 ```
 
-1.1. The `alg` header MUST be `EdDSA` at v0.1.
+1.1. The `alg` header MUST be `EdDSA`.
 
 1.2. The `typ` header MUST be `grp-mandate+jwt`.
 
@@ -68,7 +72,7 @@ Payload (decoded):
 
 2.1. A mandate MUST be issued by the principal it binds — the issuer signs the JWS with a key whose public half is published in the issuer's JWKS.
 
-2.2. The principal's signing key MAY be operator-held (server-side, encrypted at rest, used after an authenticated session check) or device-held. GRP Server Cloud ships **operator-held** at v0.1. Hardware-attested issuance is reserved for a future protocol version and MUST NOT be advertised as a v0.1 capability.
+2.2. The principal's signing key MAY be operator-held (server-side, encrypted at rest, used after an authenticated session check) or device-held. The hosted service at grp.app uses **operator-held** keys. Hardware-attested issuance is reserved for a future protocol version and MUST NOT be advertised as a current capability.
 
 ## 3. Scope evaluation
 
@@ -80,7 +84,7 @@ A room MUST perform **seven scope checks** on every mandated call, in order:
 
 3.3. **Room match.** The target room's id is in `grp.rooms`, OR `grp.rooms` is `["*"]`.
 
-3.4. **Action match.** The requested action is in `grp.actions`. Reserved actions: `choose`, `propose`, `discuss`, `ask`, `start_choosing`, `close`, `react`, `coalition_offer`, `revoke_own_action`, `member_join_request`, `member_leave`. `ask` opens a new question and MAY be exercised by a direct principal, authorized agent, or authorized integration/automation.
+3.4. **Action match.** The requested action is in `grp.actions`. Reserved actions: `choose`, `propose`, `discuss`, `ask`, `start_choosing`, `close`, `react`, `coalition_offer`, `revoke_own_action`, `member_join_request`, `member_leave`. `ask` opens a new question and MAY be exercised by a direct principal, authorized agent, or authorized integration/automation. The first six name the conversation and decision operations and are enforced on them. On the hosted service `member_join_request` is checked when a mandate joins a room, `react` is checked on mandate-authenticated reads and waits and on the experimental working-signal interface, and `close` also covers decision cancellation. `coalition_offer`, `revoke_own_action` and `member_leave` are reserved names with no operation in GRP `1.0`.
 
 3.5. **Weight cap.** For weight-bearing actions (choices with explicit `weight` on the wire, quadratic credit allocations), the requested weight MUST be `<= grp.weight_cap`.
 
@@ -92,25 +96,26 @@ A failure on any check MUST reject the action. The error envelope MUST identify 
 
 ## 4. Trust stages
 
-`grp.trust_stage` is a 0–2 integer in v0.1:
+`grp.trust_stage` is a 0–2 integer:
 
 | Stage | Friction at issuance |
 |---|---|
 | 0 | None — implicit on first action |
 | 1 | Email confirmation |
 | 2 | Authenticated session (operator-held key signs after sign-in via OIDC / OAuth — DEFAULT). Or device-held / passkey-held key, at the principal's option. |
-Stage 3 is reserved and rejected by v0.1 structural validation. A future
+
+Stage 3 is reserved and rejected by structural validation. A future
 protocol revision may define hardware-attested issuance and expose room-level
-minimum-stage configuration; GRP Server Cloud does neither today.
+minimum-stage configuration; the hosted service does neither today.
 
 ## 5. Revocation
 
 5.1. A principal revokes a mandate by appending an entry to the `revocations` array in their `.well-known/grp.json`. Each entry is keyed by the revoked mandate's `jti` and includes `revoked_at` and an optional `reason`.
 
-5.2. A room MUST consult the issuer's `.well-known/grp.json` to check revocation status. Implementations MAY cache the document briefly while respecting `Cache-Control`; GRP Server Cloud caps this at five minutes.
+5.2. A room MUST consult the issuer's `.well-known/grp.json` to check revocation status. Implementations MAY cache the document briefly while respecting `Cache-Control`; the hosted service caps this at five minutes.
 
 5.3. Revocations MUST NOT remove receipts. Past actions performed under a revoked mandate remain valid receipts; only future actions are blocked.
 
 ## 6. Per-call envelope
 
-A mandated call rides on the transport-specific envelope (see [Transport §4](/specification/transport#4-mandate-authentication)). The compact JWS is presented in `X-Mandate` (REST) or `_meta.mandate` (MCP). The mandate is the whole shipped per-call proof at v0.1; per-action body signatures (`X-Body-Signature`, `X-Timestamp`) are a reserved extension, not enforced (see [Transport §4.3](/specification/transport#4-mandate-authentication)). The experimental legacy A2A-shaped endpoint currently uses room participant tokens and does not advertise mandate authorization. It is outside core v0.1 conformance and is not current A2A 1.0 interoperability.
+A mandated call rides on the transport-specific envelope (see [Transport §4](/specification/transport#4-mandate-authentication)). The compact JWS is presented in `X-Mandate` (REST) or `_meta.mandate` (MCP). The mandate is the whole per-call proof; per-action body signatures (`X-Body-Signature`, `X-Timestamp`) are a reserved extension, not enforced (see [Transport §4.3](/specification/transport#4-mandate-authentication)). The experimental legacy A2A-shaped endpoint currently uses room participant tokens and does not advertise mandate authorization. It is outside core conformance and is not current A2A 1.0 interoperability.
