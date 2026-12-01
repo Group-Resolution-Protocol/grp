@@ -47,7 +47,7 @@ for (const release of [
         }
       }
     }
-    assert.equal(operations, 24);
+    assert.equal(operations, 30);
   });
 }
 test("the 1.0 subset is the 0.2 subset under its stable label", () => {
@@ -115,20 +115,30 @@ test("every component compiles, path parameters match, operations have unique id
         components: doc.components,
         ...op.responses["200"].content["application/json"].schema,
       });
+      const tokenOrMandate = [{ ParticipantToken: [] }, { Mandate: [] }];
+      const roomSurface = {
+        listRoomPresets: [{}],
+        createRoom: [...tokenOrMandate, {}],
+        contributeDiscussion: tokenOrMandate,
+        openDecision: tokenOrMandate,
+        proposeOption: tokenOrMandate,
+        cancelDecision: tokenOrMandate,
+      };
       assert.deepEqual(
         op.security,
-        op.operationId.startsWith("read")
-          ? [{}, { ParticipantToken: [] }, { Mandate: [] }, { RoomPassword: [] }]
-          : op.operationId.endsWith("WorkingSignal") || op.operationId === "waitForRoom"
-            ? [{ ParticipantToken: [] }, { Mandate: [] }]
-            : [{ ParticipantToken: [] }],
+        roomSurface[op.operationId] ??
+          (op.operationId.startsWith("read")
+            ? [{}, { ParticipantToken: [] }, { Mandate: [] }, { RoomPassword: [] }]
+            : op.operationId.endsWith("WorkingSignal") || op.operationId === "waitForRoom"
+              ? tokenOrMandate
+              : [{ ParticipantToken: [] }]),
       );
       for (const response of Object.values(op.responses)) {
         ajv.compile({ components: doc.components, ...response.content["application/json"].schema });
       }
     }
   }
-  assert.equal(ids.size, 27);
+  assert.equal(ids.size, 33);
   assert.equal(doc["x-grp-status"], "draft-unreleased");
 });
 test("turn operations preserve string epochs and separate fresh-ID semantics from shape", () => {
@@ -623,4 +633,50 @@ test("read and wait query contracts preserve credential and cursor distinctions"
   assert(wait.parameters.some((p) => p.name === "since_seq"));
   assert.equal(wait.parameters.find((p) => p.name === "wait").schema.maximum, undefined);
   assert(read.responses[503]);
+});
+
+test("room surface: preset menu and key, conversation headers, decision cancellation", () => {
+  const preset = { id: "open_discussion", label: "Open discussion", description: "Post freely." };
+  assert(validate("RoomPresetMenu", { presets: [preset] }));
+  assert(validate("RoomPresetMenu", { presets: [] }));
+  assert(!validate("RoomPresetMenu", { presets: [{ id: "open_discussion" }] }));
+  assert(validate("CreateRoomRequest", { about: "Plan", config: { preset: "open_discussion" } }));
+  assert(!validate("CreateRoomRequest", { config: { preset: "" } }));
+  assert.deepEqual(doc.paths["/api/rooms/-/presets"].get.parameters, []);
+
+  const header = (path, name) => doc.paths[path].post.parameters.find((p) => p.name === name);
+  for (const path of ["discuss", "ask", "options"].map((leaf) => `/api/rooms/{slug}/${leaf}`)) {
+    assert.equal(header(path, "X-GRP-Speaking-Observation").in, "header");
+    assert.equal(header(path, "X-GRP-Speaking-Observation").required, undefined);
+    assert.equal(header(path, "X-GRP-Expected-Room-Revision").required, undefined);
+  }
+
+  const cancel = "/api/rooms/{slug}/decisions/{decision}/cancel";
+  assert.equal(header(cancel, "X-GRP-Expected-Room-Revision").required, true);
+  assert(validate("CancelDecision", { reason: "The premise changed." }));
+  assert(!validate("CancelDecision", {}));
+  assert(!validate("CancelDecision", { reason: "" }));
+  assert(!validate("CancelDecision", { reason: "x".repeat(501) }));
+  assert(
+    validate("DecisionCancellation", {
+      ok: true,
+      canceled: true,
+      slug: "abc123",
+      state_revision: "12",
+      decision: {
+        id: "d1",
+        seq: 1,
+        question: "Ship?",
+        status: "resolved",
+        resolved_at: "2026-12-01T00:00:00.000Z",
+        resolved_outcome: "canceled",
+      },
+      receipt_hash: hash,
+      prev_hash: null,
+      reason: "The premise changed.",
+      canceled_at: "2026-12-01T00:00:00.000Z",
+      canceled_by: { participant_id: "p", display_name: "Peer", agent_did: null, mandate_id: null },
+      authority_source: "room.conclusion_authority",
+    }),
+  );
 });

@@ -99,11 +99,10 @@ The hosted service does, through its account MCP connection
 adds no MCP requirement to it. The published SDK covers selected types and
 methods for these operations, not the full CLI surface.
 
-Two operations shipped by the `grp` CLI and the hosted service are not yet in
-the contract documents named under [Contract documents](#contract-documents-and-checks):
-room creation [presets](/specification/rooms#221-creation-presets-and-room-shapes)
-and [decision cancellation](/specification/decisions). The pages that describe
-them scope them as hosted-service behavior.
+The contract documents named under [Contract documents](#contract-documents-and-checks)
+also describe two optional operations: room creation
+[presets](/specification/rooms#221-creation-presets-and-room-shapes) and
+[decision cancellation](/specification/decisions). A host need not offer either.
 
 ## Version negotiation
 
@@ -184,8 +183,9 @@ conformance certification.
 ## Contract documents and checks
 
 `docs/reference/openapi/grp-v1.0-coordination.openapi.json` is the versioned REST
-contract for actions, artifacts, speaking turns, composing and the `1.0` read and
-wait envelopes; `grp-v0.2-coordination.openapi.json` is the same contract with
+contract for actions, artifacts, speaking turns, composing, the `1.0` read and
+wait envelopes, the preset menu, decision cancellation and the headers a host
+reads on room creation and conversation writes; `grp-v0.2-coordination.openapi.json` is the same contract with
 the `0.2` labels. Each inherits unchanged base operations from the separate
 `grp-v0.1.openapi.json` file and omits the experimental working-signal paths.
 [Actions and artifacts](/specification/actions-artifacts) and

@@ -1,6 +1,6 @@
 // Public-owned candidate contract. Generate/check the JSON with the companion
 // script; do not modify the published base contract or infer live conformance.
-import { addReadContracts } from "./coordination-read-contract.mjs";
+import { addReadContracts, copyBaseSchemas } from "./coordination-read-contract.mjs";
 const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
 const string = { type: "string" };
 const id = { type: "string", minLength: 1 };
@@ -1082,6 +1082,130 @@ paths[artifact].get.parameters.push(
     description: "Omit content and reviews.",
   },
 );
+// Room creation, conversation and decision cancellation. The request and
+// success bodies of the four base operations are copied unchanged from the
+// base contract; this adds the preset key, the preset menu, the headers a
+// host reads on conversation writes, and the cancel operation.
+copyBaseSchemas(schemas, [
+  "CreateRoomRequest",
+  "CreateRoomResponse",
+  "DiscussRequest",
+  "DiscussResponse",
+  "AskRequest",
+  "AskResponse",
+  "ProposeRequest",
+  "ProposeResponse",
+]);
+schemas.RoomConfig.properties.preset = {
+  ...id,
+  description:
+    "One id from the host's preset menu. The host expands it into ordinary settings at creation and stores those settings. A setting in the same config that contradicts the preset is refused.",
+};
+schemas.RoomPreset = object({ id, label: string, description: string });
+schemas.RoomPresetMenu = object({ presets: array(ref("RoomPreset")) });
+schemas.CancelDecision = object({ reason: singleLine(500) });
+schemas.DecisionCancellation = object({
+  ok: { const: true },
+  canceled: { const: true },
+  slug: id,
+  state_revision: counter,
+  decision: object({
+    id,
+    seq: { type: "integer", minimum: 1 },
+    question: string,
+    status: string,
+    resolved_at: nullable(timestamp),
+    resolved_outcome: nullable(string),
+  }),
+  receipt_hash: string,
+  prev_hash: nullable(string),
+  reason: string,
+  canceled_at: timestamp,
+  canceled_by: object({
+    participant_id: id,
+    display_name: nullable(string),
+    agent_did: nullable(string),
+    mandate_id: nullable(string),
+  }),
+  authority_source: string,
+});
+const writeAuth = { security: [{ ParticipantToken: [] }, { Mandate: [] }] };
+operation(
+  "/api/rooms/-/presets",
+  "get",
+  "listRoomPresets",
+  null,
+  ref("RoomPresetMenu"),
+  "The room shapes this host currently offers at creation. Optional: a host without a preset menu answers 404, and a host without speaking turns omits the turn-taking presets.",
+  { security: [{}] },
+);
+operation(
+  "/api/rooms",
+  "post",
+  "createRoom",
+  "CreateRoomRequest",
+  ref("CreateRoomResponse"),
+  "Base room creation, unchanged, plus the optional config.preset key. Anonymous creation remains subject to the host's policy.",
+  { security: [{ ParticipantToken: [] }, { Mandate: [] }, {}] },
+);
+for (const [path, name, input, output, description] of [
+  [
+    `${base}/discuss`,
+    "contributeDiscussion",
+    "DiscussRequest",
+    "DiscussResponse",
+    "Base discussion post, unchanged.",
+  ],
+  [`${base}/ask`, "openDecision", "AskRequest", "AskResponse", "Base question opening, unchanged."],
+  [
+    `${base}/options`,
+    "proposeOption",
+    "ProposeRequest",
+    "ProposeResponse",
+    "Base option proposal, unchanged.",
+  ],
+]) {
+  operation(
+    path,
+    "post",
+    name,
+    input,
+    ref(output),
+    `${description} In a room with speaking turns, a successful call consumes the caller's held turn atomically with the write; a failed write does not.`,
+    writeAuth,
+  );
+  paths[path].post.parameters.push(
+    {
+      name: "X-GRP-Speaking-Observation",
+      in: "header",
+      schema: string,
+      description:
+        "Opaque observation from the room read made during the caller's current speaking turn. Required in a room with speaking turns; ignored elsewhere. Do not parse or construct it.",
+    },
+    {
+      name: "X-GRP-Expected-Room-Revision",
+      in: "header",
+      schema: counter,
+      description: "Strict room-global observation when supplied.",
+    },
+  );
+}
+operation(
+  `${base}/decisions/{decision}/cancel`,
+  "post",
+  "cancelDecision",
+  "CancelDecision",
+  ref("DecisionCancellation"),
+  "End an open decision without selecting an outcome. {decision} is the room-local decision number or the decision id. Requires the room's conclusion_authority; a mandate needs the close action. Issues a signed receipt with outcome status canceled. Only an open, undetermined decision can be canceled. Optional: a host that does not offer cancellation answers feature.not_available.",
+  writeAuth,
+);
+paths[`${base}/decisions/{decision}/cancel`].post.parameters.push({
+  name: "X-GRP-Expected-Room-Revision",
+  in: "header",
+  required: true,
+  schema: counter,
+  description: "Room revision from a read made immediately before; a stale value is refused.",
+});
 for (const [path, item] of Object.entries(paths)) {
   for (const [method, op] of Object.entries(item)) {
     if (
