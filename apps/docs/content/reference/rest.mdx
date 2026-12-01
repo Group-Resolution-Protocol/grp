@@ -13,7 +13,8 @@ request and response schemas are in two OpenAPI 3.1 documents:
   receipts, events):
   [`grp-v0.1.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)
 - GRP 1.0 additions (version negotiation, reads and waits, speaking turns,
-  composing presence, actions, artifacts and review):
+  composing presence, actions, artifacts and review, the preset menu and
+  decision cancellation):
   [`grp-v1.0-coordination.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v1.0-coordination.openapi.json)
 
 The public repository owns both documents. The hosted service at grp.app also
@@ -262,11 +263,11 @@ Creating and revoking invitations requires the room's `invite_authority`. See
 Events are a notification mirror, not the record. After a delivery or a
 reconnect, read the room before acting on anything that depends on an outcome.
 
-## Hosted service additions
+## Presets and decision cancellation
 
-The hosted service at grp.app and the CLI also use two operations that the
-published contracts above do not yet describe. Treat them as behavior of that
-service: another host may not offer them.
+Two more operations are optional for a host. The hosted service at grp.app and
+the CLI use both, and the GRP 1.0 document above describes them. Another host
+may not offer them.
 
 ### Room presets
 

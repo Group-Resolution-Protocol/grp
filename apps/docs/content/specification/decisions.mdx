@@ -168,7 +168,7 @@ remain conservative until complete turnout or window expiry.
 
 8.2. **Cancellation.** The receipt status enum includes `canceled` for administrative cancellation of an open decision. An implementation that offers a cancel act MUST emit a signed, chained receipt with `outcome.status: "canceled"`, a reason, and attribution for the actor and authority source.
 
-The `grp` CLI and the hosted service implement cancellation. It is not in the published `1.0` OpenAPI documents, so treat the wire details below as behavior of the hosted service rather than a contract every host serves:
+Cancellation is optional for a host. The `grp` CLI and the hosted service implement it, and the `1.0` OpenAPI document describes it as `cancelDecision`:
 
 - **Operation.** `POST /api/rooms/{slug}/decisions/{decision}/cancel`, where `{decision}` is the room-local decision number or the decision id. The CLI form is `grp cancel N --reason=TEXT`.
 - **Authority.** The room's `conclusion_authority` decides who may cancel, independently of who may `ask`. The caller authenticates with a participant token, or with a mandate that carries the `close` action.

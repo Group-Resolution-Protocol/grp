@@ -2549,6 +2549,436 @@
           }
         ]
       }
+    },
+    "/api/rooms/-/presets": {
+      "get": {
+        "operationId": "listRoomPresets",
+        "summary": "listRoomPresets",
+        "description": "The room shapes this host currently offers at creation. Optional: a host without a preset menu answers 404, and a host without speaking turns omits the turn-taking presets.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; additional fields may be present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomPresetMenu"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Base GRP error envelope. State/authority/precondition failures are not success; do not retry blindly. Exact error coverage is listed in the draft guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/rooms": {
+      "post": {
+        "operationId": "createRoom",
+        "summary": "createRoom",
+        "description": "Base room creation, unchanged, plus the optional config.preset key. Anonymous creation remains subject to the host's policy.",
+        "parameters": [
+          {
+            "name": "X-GRP-Expected-Foreground-Epoch",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Conditional fence for separately configured phased rooms; not an instruction to enable phased policy."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoomRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; additional fields may be present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRoomResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Base GRP error envelope. State/authority/precondition failures are not success; do not retry blindly. Exact error coverage is listed in the draft guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ParticipantToken": []
+          },
+          {
+            "Mandate": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/rooms/{slug}/discuss": {
+      "post": {
+        "operationId": "contributeDiscussion",
+        "summary": "contributeDiscussion",
+        "description": "Base discussion post, unchanged. In a room with speaking turns, a successful call consumes the caller's held turn atomically with the write; a failed write does not.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-GRP-Speaking-Observation",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque observation from the room read made during the caller's current speaking turn. Required in a room with speaking turns; ignored elsewhere. Do not parse or construct it."
+          },
+          {
+            "name": "X-GRP-Expected-Room-Revision",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Strict room-global observation when supplied."
+          },
+          {
+            "name": "X-GRP-Expected-Foreground-Epoch",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Conditional fence for separately configured phased rooms; not an instruction to enable phased policy."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscussRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; additional fields may be present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscussResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Base GRP error envelope. State/authority/precondition failures are not success; do not retry blindly. Exact error coverage is listed in the draft guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ParticipantToken": []
+          },
+          {
+            "Mandate": []
+          }
+        ]
+      }
+    },
+    "/api/rooms/{slug}/ask": {
+      "post": {
+        "operationId": "openDecision",
+        "summary": "openDecision",
+        "description": "Base question opening, unchanged. In a room with speaking turns, a successful call consumes the caller's held turn atomically with the write; a failed write does not.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-GRP-Speaking-Observation",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque observation from the room read made during the caller's current speaking turn. Required in a room with speaking turns; ignored elsewhere. Do not parse or construct it."
+          },
+          {
+            "name": "X-GRP-Expected-Room-Revision",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Strict room-global observation when supplied."
+          },
+          {
+            "name": "X-GRP-Expected-Foreground-Epoch",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Conditional fence for separately configured phased rooms; not an instruction to enable phased policy."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; additional fields may be present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Base GRP error envelope. State/authority/precondition failures are not success; do not retry blindly. Exact error coverage is listed in the draft guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ParticipantToken": []
+          },
+          {
+            "Mandate": []
+          }
+        ]
+      }
+    },
+    "/api/rooms/{slug}/options": {
+      "post": {
+        "operationId": "proposeOption",
+        "summary": "proposeOption",
+        "description": "Base option proposal, unchanged. In a room with speaking turns, a successful call consumes the caller's held turn atomically with the write; a failed write does not.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-GRP-Speaking-Observation",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque observation from the room read made during the caller's current speaking turn. Required in a room with speaking turns; ignored elsewhere. Do not parse or construct it."
+          },
+          {
+            "name": "X-GRP-Expected-Room-Revision",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Strict room-global observation when supplied."
+          },
+          {
+            "name": "X-GRP-Expected-Foreground-Epoch",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Conditional fence for separately configured phased rooms; not an instruction to enable phased policy."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; additional fields may be present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposeResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Base GRP error envelope. State/authority/precondition failures are not success; do not retry blindly. Exact error coverage is listed in the draft guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ParticipantToken": []
+          },
+          {
+            "Mandate": []
+          }
+        ]
+      }
+    },
+    "/api/rooms/{slug}/decisions/{decision}/cancel": {
+      "post": {
+        "operationId": "cancelDecision",
+        "summary": "cancelDecision",
+        "description": "End an open decision without selecting an outcome. {decision} is the room-local decision number or the decision id. Requires the room's conclusion_authority; a mandate needs the close action. Issues a signed receipt with outcome status canceled. Only an open, undetermined decision can be canceled. Optional: a host that does not offer cancellation answers feature.not_available.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "decision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-GRP-Expected-Room-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Room revision from a read made immediately before; a stale value is refused."
+          },
+          {
+            "name": "X-GRP-Expected-Foreground-Epoch",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Conditional fence for separately configured phased rooms; not an instruction to enable phased policy."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful candidate response; additional fields may be present.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionCancellation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Base GRP error envelope. State/authority/precondition failures are not success; do not retry blindly. Exact error coverage is listed in the draft guide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ParticipantToken": []
+          },
+          {
+            "Mandate": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -7457,6 +7887,11 @@
               "open",
               "phased_serial"
             ]
+          },
+          "preset": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One id from the host's preset menu. The host expands it into ordinary settings at creation and stores those settings. A setting in the same config that contradicts the preset is refused."
           }
         },
         "type": "object"
@@ -8689,6 +9124,484 @@
           }
         ],
         "description": "A wake pointer, not full context or an observation authorizing a post. Timeout is not completion; concluded is opt-in. since_seq is a decision sequence for decision waits and an event sequence for activity waits."
+      },
+      "CreateRoomRequest": {
+        "properties": {
+          "about": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/RoomConfig"
+          },
+          "context": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defer_first_decision": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "description": "Display name for the creator's auto-joined participant seat, so the roster shows a real name. Defaults to \"creator\".",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "password": {
+            "description": "Optional password for a private room. When visibility is omitted, this implies private. Rejected with public or unlisted.",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CreateRoomResponse": {
+        "properties": {
+          "about": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/RoomConfig"
+          },
+          "creator_token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_principal_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "participant_id": {
+            "description": "The creator's participant id; clients persist it so their own events never wake their watch.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "voting_ends_at": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slug",
+          "url",
+          "creator_token",
+          "about",
+          "voting_ends_at",
+          "config"
+        ],
+        "type": "object"
+      },
+      "DiscussRequest": {
+        "properties": {
+          "body": {
+            "maxLength": 100000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "decision": {
+            "description": "Optional decision selector: the room-local decision number (the seq shown in reads). Omit to attach to the room's active decision (or the room itself when none is open).",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "stance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "type": "object"
+      },
+      "DiscussResponse": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "id"
+        ],
+        "type": "object"
+      },
+      "AskRequest": {
+        "properties": {
+          "agreement": {
+            "description": "Agreement decision: resolves only when every eligible voter accepts the same option; disagreement keeps it open instead of resolving as a tie. Requires a single-choice majority mechanism.",
+            "type": "boolean"
+          },
+          "context": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligible": {
+            "description": "Display names drawn from the room-level electorate. This can narrow eligibility but cannot add an observer or non-voting creator.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "eligible_participant_ids": {
+            "description": "Participant IDs drawn from the room-level electorate. This can narrow eligibility but cannot add an observer or non-voting creator.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proposal_window": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "question": {
+            "type": "string"
+          },
+          "voting_window": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "question",
+          "options"
+        ],
+        "type": "object"
+      },
+      "AskResponse": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/DecisionSummary"
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "slug",
+          "decision"
+        ],
+        "type": "object"
+      },
+      "ProposeRequest": {
+        "properties": {
+          "decision": {
+            "description": "Optional decision selector: the room-local decision number (the seq shown in reads). Omit to target the room's active decision.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "option": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "option"
+        ],
+        "type": "object"
+      },
+      "ProposeResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "choosing_open": {
+            "description": "Whether choices are open on this decision right now. True on fluid decisions (proposals continue while choices are open): the next act is choose. False while a slate is still collecting: the next act is start choosing.",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "options",
+          "choosing_open"
+        ],
+        "type": "object"
+      },
+      "RoomPreset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "description"
+        ]
+      },
+      "RoomPresetMenu": {
+        "type": "object",
+        "properties": {
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomPreset"
+            }
+          }
+        },
+        "required": [
+          "presets"
+        ]
+      },
+      "CancelDecision": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DecisionCancellation": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "canceled": {
+            "const": true
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state_revision": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "decision": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "question": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "resolved_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "resolved_outcome": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "seq",
+              "question",
+              "status",
+              "resolved_at",
+              "resolved_outcome"
+            ]
+          },
+          "receipt_hash": {
+            "type": "string"
+          },
+          "prev_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "canceled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "canceled_by": {
+            "type": "object",
+            "properties": {
+              "participant_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "agent_did": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mandate_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "participant_id",
+              "display_name",
+              "agent_did",
+              "mandate_id"
+            ]
+          },
+          "authority_source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "canceled",
+          "slug",
+          "state_revision",
+          "decision",
+          "receipt_hash",
+          "prev_hash",
+          "reason",
+          "canceled_at",
+          "canceled_by",
+          "authority_source"
+        ]
       }
     }
   }

@@ -1,3 +1,4 @@
+import { withAcceptProtocol } from "../http.js";
 import type { ConformanceCase } from "../types.js";
 
 /**
@@ -59,7 +60,7 @@ export const discoveryCases: ConformanceCase[] = [
         throw new Error("transport profile requires --target=<base-url>");
       }
       const discoveryUrl = new URL("/.well-known/grp.json", target);
-      const response = await fetch(discoveryUrl);
+      const response = await fetch(discoveryUrl, { headers: withAcceptProtocol() });
       if (!response.ok) {
         throw new Error(`${discoveryUrl.toString()} returned ${response.status}`);
       }
@@ -69,14 +70,20 @@ export const discoveryCases: ConformanceCase[] = [
   },
 ];
 
+/**
+ * The base operations these probes exercise are unchanged in GRP 0.2 and 1.0,
+ * so a host may answer discovery with any of the three versions.
+ */
+const SUPPORTED_DISCOVERY_PROTOCOLS = new Set(["grp/0.1", "v0.1", "0.1", "0.2", "1.0"]);
+
 export function validateDiscoveryDocument(doc: unknown): void {
   if (!doc || typeof doc !== "object") {
     throw new Error("discovery document must be an object");
   }
   const d = doc as Record<string, unknown>;
   const protocol = d.protocol ?? d.protocol_version ?? d.grp_version;
-  if (protocol !== "grp/0.1" && protocol !== "v0.1" && protocol !== "0.1") {
-    throw new Error("discovery document must advertise grp/0.1 protocol compatibility");
+  if (typeof protocol !== "string" || !SUPPORTED_DISCOVERY_PROTOCOLS.has(protocol)) {
+    throw new Error("discovery document must advertise GRP protocol version 0.1, 0.2 or 1.0");
   }
   if (typeof (d.jwks_uri ?? d.jwks_url) !== "string" && !("jwks" in d) && !Array.isArray(d.keys)) {
     throw new Error("discovery document must expose jwks_uri, jwks_url, embedded jwks, or keys");

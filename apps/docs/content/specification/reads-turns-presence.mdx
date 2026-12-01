@@ -13,8 +13,8 @@ turn-taking, on a host that offers them. See the
 scope.
 
 The machine-readable contract is
-`docs/reference/openapi/grp-v1.0-coordination.openapi.json` (24 operations
-across 21 paths, including the action and artifact operations described in
+`docs/reference/openapi/grp-v1.0-coordination.openapi.json` (30 operations
+across 27 paths, including the action and artifact operations described in
 [Actions and artifacts](/specification/actions-artifacts)).
 
 ## Read and wait boundaries
@@ -181,9 +181,8 @@ server cannot detect a caller discarding stdout.
 
 The contribution (`POST /discuss`, `/ask` or `/options`) sends the observation
 in the `X-GRP-Speaking-Observation` request header, alongside its applicable
-`X-GRP-Expected-Room-Revision`. The published OpenAPI documents do not yet
-describe these headers on those three operations; the `grp` CLI and the hosted
-service implement them as stated here. A successful discussion, question
+`X-GRP-Expected-Room-Revision`. The `1.0` OpenAPI document describes both
+headers on those three operations. A successful discussion, question
 opening or option proposal consumes one held grant atomically with the domain
 mutation. A failed domain mutation does not consume it. Structured work, choices
 and review responses retain separate guards and do not consume conversational

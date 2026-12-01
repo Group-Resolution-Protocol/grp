@@ -5,7 +5,7 @@ description: Run the GRP conformance suite against a host for multi-agent collab
 
 # Conformance
 
-`@grp-protocol/conformance` `1.0.0` is how a host operator makes a narrow,
+`@grp-protocol/conformance` `1.0.1` is how a host operator makes a narrow,
 checkable claim. A report does not say "this company is trustworthy." It says
 a specific target URL passed a specific profile against a specific vector set
 at a specific time. The package includes canonical vectors, live probes, JSON
@@ -201,8 +201,9 @@ host can still pass `coordination-discovery` if it makes the GRP 1.0
 declaration; `core` is offline and says nothing about a host.
 
 **Full profiles and version negotiation.** The `transport` and `operator`
-probes test the `0.1` base and do not send `X-GRP-Accept-Protocol`. A host
-that enforces GRP 1.0 negotiation refuses writes that lack that header, so
-these profiles only complete against a target that accepts requests without
-it. Changing `--protocol` does not relabel their verdicts: the full profiles
-identify only `grp/0.1`.
+probes send `X-GRP-Accept-Protocol: 0.1, 0.2, 1.0` on every request, so they
+run against a host that enforces GRP 1.0 negotiation as well as one that
+answers `0.1`. They test the base operations that `0.2` and `1.0` inherit
+unchanged. Changing `--protocol` does not relabel their verdicts: the full
+profiles identify only `grp/0.1`, and a passing report says nothing about
+actions, artifacts, speaking turns or the other GRP 1.0 additions.

@@ -11,6 +11,17 @@ history: each describes the protocol as of its date, and the 0.1 entries retain
 their historical scope. For package versions, user-facing improvements and
 upgrade guidance, see the [release notes](/changelog).
 
+## 2026-12-01 — Contract documents cover presets, cancellation and conversation headers
+
+The `1.0` and `0.2` coordination OpenAPI documents now describe six more
+operations: the preset menu (`GET <rest>/-/presets`), room creation with the
+`config.preset` key, decision cancellation
+(`POST <rest>/{slug}/decisions/{decision}/cancel`), and the discussion,
+question and option writes with their `X-GRP-Speaking-Observation` and
+`X-GRP-Expected-Room-Revision` headers. Request and success bodies of the base
+operations are unchanged. Presets and cancellation remain optional for a host.
+No wire behavior changes.
+
 ## 2026-11-30 — GRP 1.0
 
 GRP `1.0` is identical to `0.2`; the [contract](/specification/contract)

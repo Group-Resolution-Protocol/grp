@@ -4,6 +4,11 @@ import {
   decodeCompactJwsUnverified,
   verifyCompactJws,
 } from "@grp-protocol/audit";
+import {
+  GRP_ACCEPT_PROTOCOL,
+  GRP_ACCEPT_PROTOCOL_HEADER,
+  fetchWithRateLimitRetry,
+} from "../http.js";
 import type { ConformanceCase } from "../types.js";
 
 interface JsonResponse {
@@ -722,9 +727,8 @@ class RestProbeClient {
     token?: string,
     headers: Record<string, string> = {},
   ): Promise<{ ok: boolean; status: number; payload: unknown }> {
-    const response = await fetch(new URL(path, this.target), {
+    const response = await fetchWithRateLimitRetry(new URL(path, this.target), {
       headers: this.headers(token, headers),
-      signal: AbortSignal.timeout(10_000),
     });
     const payload = await response.json().catch(() => null);
     return { ok: response.ok, status: response.status, payload };
@@ -754,11 +758,10 @@ class RestProbeClient {
     token?: string,
     headers: Record<string, string> = {},
   ): Promise<{ ok: boolean; status: number; payload: unknown }> {
-    const response = await fetch(new URL(path, this.target), {
+    const response = await fetchWithRateLimitRetry(new URL(path, this.target), {
       method: "POST",
       headers: this.headers(token, headers),
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),
     });
     const payload = await response.json().catch(() => null);
     return { ok: response.ok, status: response.status, payload };
@@ -777,11 +780,13 @@ class RestProbeClient {
     const failures: string[] = [];
     for (const room of this.rooms.reverse()) {
       try {
-        const response = await fetch(new URL(`/api/rooms/${room.slug}`, this.target), {
-          method: "DELETE",
-          headers: this.headers(room.creatorToken, { "x-confirm-delete": room.slug }),
-          signal: AbortSignal.timeout(10_000),
-        });
+        const response = await fetchWithRateLimitRetry(
+          new URL(`/api/rooms/${room.slug}`, this.target),
+          {
+            method: "DELETE",
+            headers: this.headers(room.creatorToken, { "x-confirm-delete": room.slug }),
+          },
+        );
         if (!response.ok) {
           failures.push(`${room.slug}: HTTP ${response.status}`);
         }
@@ -805,12 +810,13 @@ class RestProbeClient {
     const init: RequestInit = {
       method,
       headers: this.headers(token, headers),
-      signal: AbortSignal.timeout(timeoutMs),
     };
     if (body !== undefined) {
       init.body = JSON.stringify(body);
     }
-    const response = (await fetch(new URL(path, this.target), init)) as JsonResponse;
+    const response = (await fetchWithRateLimitRetry(new URL(path, this.target), init, {
+      requestTimeoutMs: timeoutMs,
+    })) as JsonResponse;
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       throw new Error(`${method} ${path} returned ${response.status}: ${JSON.stringify(payload)}`);
@@ -821,6 +827,7 @@ class RestProbeClient {
   private headers(token?: string, extra: Record<string, string> = {}): Record<string, string> {
     return {
       "content-type": "application/json",
+      [GRP_ACCEPT_PROTOCOL_HEADER]: GRP_ACCEPT_PROTOCOL,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...extra,
     };

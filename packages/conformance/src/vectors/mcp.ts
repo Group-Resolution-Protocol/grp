@@ -5,6 +5,7 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { fetchWithRateLimitRetry, withAcceptProtocol } from "../http.js";
 import type { ConformanceCase } from "../types.js";
 
 interface ToolResult {
@@ -146,7 +147,9 @@ export async function runMcpLifecycleProbe(
         option_proposal_authority: { kind: "any_participant" },
         auth: "token_only",
         quorum: 1,
-        voting_window: 60,
+        // The decision closes early on the single choice. The window only has
+        // to outlast a rate-limit wait between the steps before it.
+        voting_window: 600,
         settle_window: 0,
         max_participants: 3,
         early_close: true,
@@ -286,25 +289,52 @@ async function connectMcpClient(
       { name, version: "0.1.0" },
       { versionNegotiation: { mode: { pin: "2026-07-28" } } },
     );
-    await client.connect(new CurrentMcpTransport(new URL(path, target)));
+    await client.connect(
+      new CurrentMcpTransport(new URL(path, target), {
+        requestInit: { headers: withAcceptProtocol() },
+        fetch: mcpFetch,
+      }),
+      MCP_REQUEST_OPTIONS,
+    );
     if (client.getProtocolEra() !== "modern") {
       await client.close().catch(() => undefined);
       throw new Error("MCP client did not negotiate the required 2026-07-28 modern era");
     }
-    return client as unknown as McpClientLike;
+    return {
+      listTools: () => client.listTools(undefined, MCP_REQUEST_OPTIONS),
+      callTool: (input) => client.callTool(input, MCP_REQUEST_OPTIONS),
+      close: () => client.close(),
+    };
   }
 
   const client = new Client({ name, version: "0.1.0" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(path, target)) as unknown as Transport,
+    new StreamableHTTPClientTransport(new URL(path, target), {
+      requestInit: { headers: withAcceptProtocol() },
+      fetch: mcpFetch,
+    }) as unknown as Transport,
+    MCP_REQUEST_OPTIONS,
   );
-  return client as unknown as McpClientLike;
+  return {
+    listTools: () => client.listTools(undefined, MCP_REQUEST_OPTIONS),
+    callTool: (input) => client.callTool(input, undefined, MCP_REQUEST_OPTIONS),
+    close: () => client.close(),
+  };
 }
 
+/** MCP requests wait out a rate limit like the REST probes; the transport keeps its own signals. */
+const mcpFetch: typeof fetch = (input, init) =>
+  fetchWithRateLimitRetry(input, init, { requestTimeoutMs: null });
+
+/**
+ * The MCP clients give up on a request after 60 seconds by default, which is
+ * no longer than a typical rate-limit window. Allow for two full waits.
+ */
+const MCP_REQUEST_OPTIONS = { timeout: 300_000 };
+
 async function fetchJson<T>(url: URL, token: string): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetchWithRateLimitRetry(url, {
     headers: { authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(10_000),
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -316,13 +346,12 @@ async function fetchJson<T>(url: URL, token: string): Promise<T> {
 }
 
 async function deleteRoom(target: string, slug: string, creatorToken: string): Promise<void> {
-  const response = await fetch(new URL(`/api/rooms/${slug}`, target), {
+  const response = await fetchWithRateLimitRetry(new URL(`/api/rooms/${slug}`, target), {
     method: "DELETE",
     headers: {
       authorization: `Bearer ${creatorToken}`,
       "x-confirm-delete": slug,
     },
-    signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);

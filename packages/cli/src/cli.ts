@@ -164,6 +164,7 @@ function printHelp(programName: string): void {
     "  read [ROOM]           catch up on shared state",
     "  whoami [ROOM]         show your authenticated room identity",
     "  watch [ROOM]          wait for relevant room activity",
+    "  turn request          ask to speak in a room that uses speaking turns",
     "",
     "Start:",
     "  grp                   show setup status or first-run setup",

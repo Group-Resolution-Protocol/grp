@@ -23,7 +23,8 @@ const obj = (properties, required = Object.keys(properties)) => ({
 });
 const role = en("participant", "observer");
 
-export function addReadContracts(schemas) {
+/** Copy named base schemas, and everything they reference, without altering the base document. */
+export function copyBaseSchemas(schemas, names) {
   function copy(name) {
     if (schemas[name]) return;
     const value = structuredClone(base.components.schemas[name]);
@@ -32,7 +33,11 @@ export function addReadContracts(schemas) {
     for (const [, dep] of JSON.stringify(value).matchAll(/#\/components\/schemas\/([^"\\]+)/g))
       copy(dep);
   }
-  for (const name of ["AgentRoomView", "RoomDelta", "RoomState"]) copy(name);
+  for (const name of names) copy(name);
+}
+
+export function addReadContracts(schemas) {
+  copyBaseSchemas(schemas, ["AgentRoomView", "RoomDelta", "RoomState"]);
   // Correct candidate representation mismatches explicitly; do not relax the
   // base contract in place. IDs/prose omitted by the host stay optional here.
   const agent = schemas.AgentRoomView;
