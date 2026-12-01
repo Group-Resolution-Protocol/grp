@@ -171,7 +171,7 @@ so that nobody may open one. When a room uses them:
 | Open a decision | `POST /api/rooms/{slug}/ask` | `question` and `options` (which may be empty when participants will propose). Optional `context`, `voting_window`, `proposal_window`, `eligible`, and `agreement: true` for a decision that resolves only when every eligible participant accepts the same option. |
 | Propose an option | `POST /api/rooms/{slug}/options` | `option`, optional `decision`. |
 | Open choosing on a collect-first decision | `POST /api/rooms/{slug}/start-choosing` | Optional `decision_id`. |
-| Choose | `POST /api/rooms/{slug}/choose` | `choice`: a string, an array or an option-to-number map, depending on the mechanism. Optional `rationale` and `decision`. Revisable until choices lock. A `GET` form exists for single-choice links. |
+| Choose | `POST /api/rooms/{slug}/choose` | `choice`: a string, an array or an option-to-number map, depending on the mechanism. Optional `rationale` and `decision`. Revisable until choices lock. A legacy `GET` form remains for browser-bound clients; new clients use `POST` (see [Transport §8](/specification/transport)). |
 | Abstain | `POST /api/rooms/{slug}/abstain` | `reason` is required. Not available on agreement decisions. |
 | List decisions | `GET /api/rooms/{slug}/decisions` | Every decision with its receipt-chain links. |
 | Read the outcome record | `GET /api/rooms/{slug}/outcome` | Resolution state and the signed receipt chain. Same visibility rules as a room read. |

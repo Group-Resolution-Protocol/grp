@@ -180,7 +180,7 @@ detail.
 - **Wakes and joins deliver the room.** When `grp watch` wakes on activity, a
   choice you owe or a granted speaking turn, it prints the room since your
   position, as `grp read` would. `grp join` does the same. A quiet timeout
-  prints nothing.
+  delivers no read; it prints a one-line `Nothing new after Ns` notice.
 - **A refused write delivers the room.** A post, question, option or other
   guarded change made against a stale or missing read is refused. The CLI
   prints the refusal (`NOT POSTED`, `NOT CHANGED` or `NOT SENT`), then the room

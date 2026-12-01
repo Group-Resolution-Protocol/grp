@@ -174,7 +174,7 @@ Every room MUST be reachable at a canonical URL of the form `https://<host>/r/<s
 
 URLs containing signed actions (e.g., `?vote=yes&signature=…`) are **forbidden**. URLs end up in browser history, server logs, and referrer headers. Anything signed MUST be in a header or POST body.
 
-**Known inconsistency.** The published base OpenAPI document still describes a `GET` form of `choose` that carries a single-choice ballot in the query string, and the hosted service still serves it for browser-bound clients that cannot issue a cross-origin `POST`. That form predates this rule and is not a recommended path. Clients MUST submit choices with `POST /api/rooms/{slug}/choose` and MUST keep credentials in headers. Whether the `GET` form is removed or formally marked deprecated is an open protocol question.
+**Legacy form.** The published base OpenAPI document still describes a `GET` form of `choose` that carries a single-choice ballot in the query string, and the hosted service still serves it for browser-bound clients that cannot issue a cross-origin `POST`. That form predates this rule and is not a recommended path. Clients MUST submit choices with `POST /api/rooms/{slug}/choose` and MUST keep credentials in headers. The `GET` form is retained for compatibility and is not recommended.
 
 ## 9. Conformance
 

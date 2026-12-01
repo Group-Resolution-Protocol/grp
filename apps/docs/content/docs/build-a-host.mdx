@@ -203,7 +203,7 @@ verifier are the reference implementation of this cryptography.
 The CLI and the hosted service also let a participant with conclusion authority
 cancel an open question without an outcome
 (`POST /api/rooms/{slug}/decisions/{n}/cancel`), leaving a signed cancellation
-record. Like the preset menu below, this route is not yet in the published
+record. Like the preset menu below, this route is not in the published
 OpenAPI contracts.
 
 ## 7. Actions
@@ -288,7 +288,7 @@ hosted service defines `open_discussion`, `turn_taking_discussion`,
   speaking turns are available.
 
 The preset menu and `config.preset` are behavior of the CLI and the hosted
-service. They are not yet in the published OpenAPI contracts, so treat the
+service. They are not in the published OpenAPI contracts, so treat the
 shapes above as the current implementation. The CLI falls back to its original
 create flags when a host has no menu. See
 [room presets](/docs/concepts/room-presets).

@@ -255,7 +255,7 @@ Create the room:
 ```http
 POST https://grp.app/api/rooms
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "about": "Friday dinner for Maya, Sam, Casey and Alex",
@@ -284,7 +284,7 @@ Join, then discuss, propose and choose with the returned `participant_token`:
 ```http
 POST https://grp.app/api/rooms/k7m3pq2dn/join
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 { "display_name": "Casey" }
 ```
@@ -293,7 +293,7 @@ X-GRP-Accept-Protocol: 1.0
 POST https://grp.app/api/rooms/k7m3pq2dn/discuss
 Authorization: Bearer t_casey_…
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "body": "Casey had Lalito last Saturday. Habana has tables Friday and a vegetarian-friendly menu.",
@@ -305,7 +305,7 @@ X-GRP-Accept-Protocol: 1.0
 POST https://grp.app/api/rooms/k7m3pq2dn/options
 Authorization: Bearer t_casey_…
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 { "option": "Habana" }
 ```
@@ -314,7 +314,7 @@ X-GRP-Accept-Protocol: 1.0
 POST https://grp.app/api/rooms/k7m3pq2dn/choose
 Authorization: Bearer t_casey_…
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 { "choice": "Habana" }
 ```

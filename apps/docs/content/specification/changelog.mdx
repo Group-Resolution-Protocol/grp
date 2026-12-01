@@ -22,6 +22,16 @@ hash chains carry no protocol version, so receipts issued earlier verify
 unchanged. A host that answers more than one version lists them in the
 discovery field `protocol_versions_supported`.
 
+**Optional capabilities made explicit.** The specification now states that
+decisions, actions, artifacts and speaking turns are optional per host: the
+decision operations (Transport §2) and the mechanism set (Mechanisms §1) are
+required of a host that offers decisions, and a host that offers only
+conversation-only rooms is a complete GRP host (Rooms §1.6). Errors §1.1 no
+longer treats §3 as a closed list, and §3 now lists the codes for version
+negotiation, speaking turns, actions and artifacts. Receipts §2.4 and §6.3
+specify abstention and cancellation records. No wire behavior of an existing
+host changes.
+
 ## 2026-11-06 — Room creation presets
 
 The `grp` CLI and the hosted service at grp.app create rooms from presets: a

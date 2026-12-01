@@ -108,7 +108,7 @@ npx @grp-protocol/conformance --protocol=1.0 --profile=coordination-discovery --
 This run is read-only. It needs no `--allow-write` and accepts no mandate. It
 makes two requests to the host's discovery document:
 
-1. With `X-GRP-Accept-Protocol: 1.0`, it expects the
+1. With `X-GRP-Accept-Protocol: 0.1, 0.2, 1.0`, it expects the
    `X-GRP-Protocol-Version` response header, `protocol_version` and
    `metadata.coordination.version` all to be `1.0`, the coordination `status`
    to be `stable`, both transports to be listed, and the declaration to match

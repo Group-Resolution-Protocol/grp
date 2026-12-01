@@ -37,7 +37,7 @@ host may differ, so read them from the room rather than assuming them.
 | Composing signal | 120 s | 15 to 300 s | Protocol | The signal clears |
 | REST wait (`wait`) | 25 s | Clamped at 50 s | Protocol default; host ceiling | The call returns a timeout |
 | Account MCP wait (`wait_seconds`) | 25 s | 0 to 50 s | Host | The call returns a timeout |
-| `grp watch --timeout` | 110 s | `0` waits indefinitely | CLI | The command exits with status 0 and prints nothing |
+| `grp watch --timeout` | 110 s | `0` waits indefinitely | CLI | The command prints a one-line notice, delivers no read and exits with status 0 |
 
 The three speaking-turn values are the current settings on grp.app and may
 change; each response that carries turn state reports the actual expiry times.

@@ -19,7 +19,7 @@ A 12-unit Brooklyn co-op. The board has a $50K renovation proposal for the lobby
 POST https://grp.app/api/rooms
 X-Mandate: {board-secretary's-mandate}
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "about": "Standing room for the Park Slope co-op board",
@@ -55,7 +55,7 @@ the participant ID returned by the host rather than guessing one in advance.
 POST https://grp.app/api/rooms/{slug}/ask
 X-Mandate: {janet's-mandate}
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "question": "Approve lobby renovation: $50K, 8-week project, McKinnon Builders",
@@ -92,7 +92,7 @@ request:
 POST https://grp.app/api/rooms/{slug}/discuss
 X-Mandate: {olya's-mandate}
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "body": "Updated — McKinnon is genuinely the right pick. Switching to approve.",

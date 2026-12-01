@@ -25,7 +25,7 @@ The example is the shape a GRP `1.0` host serves to a client that lists `1.0`
 ```jsonc
 {
   "protocol_version": "1.0",
-  "protocol_versions_supported": ["0.2", "1.0"], // only on a host that answers several versions
+  "protocol_versions_supported": ["1.0", "0.2"], // only on a host that answers several versions
   "issuer_id": "https://api.grp.app",
   "name": "<host name>",
   "purpose": "<one-line description of the host>",
@@ -134,7 +134,7 @@ consistent room state.
 
 2.13. **Negotiated discovery.** The discovery document is negotiated per request like any other response. A client sends the versions it implements in `X-GRP-Accept-Protocol`; the host answers with the highest version in that list that it serves, names it in the `X-GRP-Protocol-Version` response header, and returns the document for that version. `protocol_version` and `metadata.coordination.version` MUST name the same version as that header. A request without the header receives the host's preferred version. A request whose list excludes every version the host serves is refused with HTTP 409 `protocol.version_unsupported`. The full rules are in the [GRP 1.0 contract](/specification/contract#version-negotiation).
 
-2.14. `protocol_versions_supported` lists every protocol version the host answers with. A host that answers more than one version SHOULD publish it; a single-version host omits it. The hosted service publishes `["0.2", "1.0"]`. A host that negotiates also sends `Vary: X-GRP-Accept-Protocol`.
+2.14. `protocol_versions_supported` lists every protocol version the host answers with. A host that answers more than one version SHOULD publish it; a single-version host omits it. The hosted service publishes `["1.0", "0.2"]`. A host that negotiates also sends `Vary: X-GRP-Accept-Protocol`.
 
 2.15. `room_retention` advertises the host's retention policy: `{ "policy": "keep_everything" }`, or `{ "policy": "expire_anonymous", "anonymous_room_days": <n> }` for a host that expires rooms created without an owning principal ([Rooms §8.2](/specification/rooms)). `room_config_defaults` advertises the value the host fills in for each unset room configuration key ([Rooms §2](/specification/rooms)). Default values are host policy; a room's resolved configuration is always readable in the room, so nothing depends on this field out of band.
 

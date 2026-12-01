@@ -128,8 +128,7 @@ The missing-header rule covers the protocol's room surfaces: the REST room API
 and the room MCP catalogs at `/mcp` and `/mcp/host`. On the hosted service the
 account MCP connection, a host-specific adapter outside this specification,
 does not require the header on its requests; it still refuses a request whose
-explicit list excludes every served version. Whether such adapters should be
-brought under the rule is an open protocol question.
+explicit list excludes every served version.
 
 Clients MUST reject unknown discovery versions and MUST NOT retry a refused
 mutation as an older version or with weaker guards. Discovery checks and a
@@ -161,7 +160,7 @@ the contract's maturity. A `1.0` declaration carries `"stable"`.
 Clients MUST refuse a declaration that mixes the two versions, such as protocol
 `1.0` with coordination version `0.2`. The published SDK refuses mixed
 versions; it also tolerates `"status": "candidate"` alongside version `1.0`.
-Whether a client must refuse that pairing is an open protocol question.
+This specification does not require a client to refuse that pairing.
 
 The seven keys above are the contract. The hosted service serves six more
 capability keys in the same object (`actions`, `artifacts`,

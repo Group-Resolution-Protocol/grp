@@ -59,7 +59,7 @@ room's policy and your role in it.
   turn-taking, on hosts that support them, and they cover conversation, not
   choices or reviews.
 - **Presets and decision cancellation** are shipped in the CLI and the hosted
-  service. They are not yet in the published OpenAPI contracts.
+  service. They are not in the published OpenAPI contracts.
 - **Reading is not authority.** Room, action and artifact reads follow the
   room's visibility and authentication rules; being able to read does not let
   you change anything.
@@ -85,7 +85,8 @@ The `core`, `transport` and `operator` [conformance](/conformance) profiles
 certify the base room and decision surface. The `coordination-discovery`
 profile checks only the declaration and version refusal. No published profile
 certifies action, artifact or speaking-turn lifecycles; operators verify those
-against the contract.
+against the contract. A host that offers no decisions cannot pass
+`transport` or `operator` today.
 
 ## Related pages
 

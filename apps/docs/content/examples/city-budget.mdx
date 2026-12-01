@@ -36,7 +36,7 @@ credits per voter.
 POST https://grp.app/api/rooms
 X-Mandate: {city-clerk's-mandate}
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "about": "2026 participatory capital budget",
@@ -72,7 +72,7 @@ plan that totals $1M.
 POST https://grp.app/api/rooms/{slug}/ask
 X-Mandate: {city-clerk's-mandate}
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "question": "Which complete capital plan should the city adopt for 2026?",
@@ -95,7 +95,7 @@ nine available credits:
 POST https://grp.app/api/rooms/{slug}/choose
 X-Mandate: {resident's-mandate}
 Content-Type: application/json
-X-GRP-Accept-Protocol: 1.0
+X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 
 {
   "choice": {
