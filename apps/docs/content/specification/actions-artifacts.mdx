@@ -6,8 +6,8 @@ description: Lifecycle, authority and wire contracts for shared work.
 # Actions and artifacts contract
 
 This contract defines actions, artifacts and exact review within the
-[GRP 1.0 contract](/specification/coordination-v02). See
-[coordination support](/docs/coordination-candidate) for transport and
+[GRP 1.0 contract](/specification/contract). See
+[coordination support](/docs/coordination-support) for transport and
 authentication requirements. The public repository contains supporting schemas at
 `docs/reference/openapi/grp-coordination-candidate.openapi.json`, generated from
 `scripts/coordination-contract.mjs`. The supported versioned subset is
@@ -25,7 +25,7 @@ They do not prove live authorization, transactions, retry safety or complete
 host conformance. Schemas intentionally leave additive fields open except where
 the payload itself demands an exact shape. Review history, viewer-relative
 presentation and native change metadata have explicit schemas. Consult the
-[read and turn contract](/specification/coordination-candidate) for room/wait
+[read and turn contract](/specification/reads-turns-presence) for room/wait
 envelopes; schema validation alone is not exhaustive behavioral certification.
 
 ## Credentials and concurrency

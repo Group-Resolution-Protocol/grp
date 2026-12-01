@@ -30,7 +30,7 @@ HTTP service — but the contract is compact and fully specified:
 1. Read the [Build a GRP host](/docs/build-a-host) guide — it walks the
    implementation path in dependency order.
 2. Implement against the normative [specification](/specification) and the
-   committed [OpenAPI contract](/specification/rest-api).
+   committed [OpenAPI contract](/reference/rest).
 3. Run the [conformance suite](/conformance) against your host. A green live
    profile is the protocol-behavior gate for the cases it exercises; complete
    security, recovery, privacy, load, and delivery checks separately before
@@ -39,7 +39,7 @@ HTTP service — but the contract is compact and fully specified:
 The base profiles cover the published decision surface, not every new
 coordination capability. If your agents need actions, shared artifacts or exact
 review, select and validate a host that implements the
-[coordination contract and support boundary](/docs/coordination-candidate).
+[coordination contract and support boundary](/docs/coordination-support).
 Pointing a new CLI at a v0.1 host cannot add that server state machine.
 
 ## Wiring clients to your host

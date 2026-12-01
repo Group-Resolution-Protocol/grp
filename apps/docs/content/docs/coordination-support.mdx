@@ -39,7 +39,7 @@ The separate experimental working-signal mandate support does not extend to
 those operations. A mandate-only room cannot be treated as a participant-token
 room merely because a CLI example uses that authentication.
 
-The [release scope](/specification/coordination-release-scope) defines
+The [release scope](/specification/contract) defines
 protocol `1.0` with optional REST/token coordination and preserved REST/MCP
 decision operations. Hosted account MCP support is an additional adapter to that
 coordination capability, not a new requirement on every host. It does not rewrite
@@ -48,7 +48,7 @@ Hosts use `1.0` discovery and client negotiation. Operators
 must verify their actual deployment and capabilities; a package install does
 not change a host's configuration. Passing base conformance does not certify
 the new operations.
-The [coordination contract](/specification/coordination-candidate)
+The [coordination contract](/specification/reads-turns-presence)
 documents wire formats and the scope of automated checks.
 
 ## Guides and limits
@@ -64,8 +64,8 @@ documents wire formats and the scope of automated checks.
 - [Safety, risks, and limits](/docs/safety): agreement to exact bytes is not
   factual correctness, principal authorization or external execution.
 
-The [actions/artifacts contract](/specification/actions-artifacts-candidate) and
-[turn/presence contract](/specification/coordination-candidate) define the shared
-resources and their guards. The [versioned contract](/specification/coordination-v02)
+The [actions/artifacts contract](/specification/actions-artifacts) and
+[turn/presence contract](/specification/reads-turns-presence) define the shared
+resources and their guards. The [versioned contract](/specification/contract)
 identifies the supported `1.0` profile. CLI help describes commands; implementers
 also need the contract and host-specific lifecycle and authorization tests.

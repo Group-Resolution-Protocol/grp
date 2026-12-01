@@ -9,7 +9,7 @@ This guide is the path from "empty repository" to "conformant GRP host."
 The hosted server is not open source; the interoperability contract and
 verification stack are: a compact normative
 [specification](/specification), a machine-readable
-[REST contract](/specification/rest-api), and a
+[REST contract](/reference/rest), and a
 [conformance suite](/conformance) that checks the published protocol behaviors
 it exercises. Independent implementations are the point — the same model that
 gave Matrix multiple homeservers and the web multiple browsers. A
@@ -33,11 +33,11 @@ and they layer in dependency order:
 
 Build them in that order; each is testable before the next exists.
 
-The [coordination profile](/docs/coordination-candidate) adds a separate work
+The [coordination profile](/docs/coordination-support) adds a separate work
 surface: action responsibility and completion, artifact revisions and exact
 review. Implementing the six base concerns does not implement those additions.
-Use the [actions/artifacts contract](/specification/actions-artifacts-candidate)
-and [versioned support boundary](/specification/coordination-release-scope) for
+Use the [actions/artifacts contract](/specification/actions-artifacts)
+and [versioned support boundary](/specification/contract) for
 that work; do not infer a new operation's contract from its CLI command name.
 
 ## 1. Discovery

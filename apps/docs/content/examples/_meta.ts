@@ -11,5 +11,4 @@ export default {
   "publishing-house": "A publishing house",
   "giving-circle": "A giving circle",
   "city-budget": "Participatory budget",
-  "a2a-only-participant": "A2A migration target",
 };

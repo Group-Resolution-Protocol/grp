@@ -27,7 +27,7 @@ import { Cards } from 'nextra/components'
 ## Version
 
 The current protocol version is `grp/1.0`, which inherits the frozen `0.1` base
-and adds the [versioned coordination contract](/specification/coordination-v02).
+and adds the [versioned coordination contract](/specification/contract).
 It is identical to `0.2`; hosts answer `0.2` to clients that list only that version.
 The [published OpenAPI snapshot](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)
 covers the base REST operations. Pin integrations to the applicable contracts
@@ -41,8 +41,8 @@ Base conformance profiles test the same decision lifecycle through REST and MCP.
 ## Actions, artifacts and review
 
 Work operations have a separate
-[actions/artifacts contract](/specification/actions-artifacts-candidate) and
-[coordination support matrix](/docs/coordination-candidate). They are available
+[actions/artifacts contract](/specification/actions-artifacts) and
+[coordination support matrix](/docs/coordination-support). They are available
 through REST with participant tokens, the CLI and the hosted account MCP
 connection. The base OpenAPI snapshot, token-based MCP catalogs and SDK have
 narrower coverage. Start with [actions](/docs/concepts/actions) for the model,

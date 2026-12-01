@@ -1,7 +1,7 @@
 export default {
   index: "Overview",
   rooms: "Rooms",
-  "room-templates": "Room templates",
+  "room-presets": "Room presets",
   decisions: "Decisions",
   mechanisms: "Mechanisms",
   receipts: "Receipts",

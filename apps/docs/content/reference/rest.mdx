@@ -10,7 +10,7 @@ The canonical REST contract is OpenAPI 3.1.
 - Served live by GRP Server Cloud: `https://api.grp.app/v1/openapi.json`
 - Repository snapshot:
   [`docs/reference/openapi/grp-v0.1.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)
-- Human-readable endpoint notes: [Specification: REST API](/specification/rest-api)
+- Human-readable endpoint notes: [Specification: REST API](/reference/rest)
 
 The public repository owns the contract; a host consumes and validates against
 it. A live host document may describe a different deployed version. It is not
@@ -23,7 +23,7 @@ npm run repository:check
 ```
 
 For actions, artifacts and turns, use the
-[GRP 1.0 contract](/specification/coordination-v02) and its
+[GRP 1.0 contract](/specification/contract) and its
 [versioned OpenAPI](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v1.0-coordination.openapi.json).
 Documentation checks and a base-contract pass do not certify a host's complete
 coordination lifecycle; see [conformance limits](/conformance).

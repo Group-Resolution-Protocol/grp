@@ -1,10 +1,9 @@
 export default {
   index: "Overview",
   versioning: "Versioning",
-  "coordination-release-scope": "Coordination release scope",
-  "coordination-v02": "GRP 1.0 contract",
-  "coordination-candidate": "Reads, turns and presence",
-  "actions-artifacts-candidate": "Actions and artifacts",
+  contract: "GRP 1.0 contract",
+  "reads-turns-presence": "Reads, turns and presence",
+  "actions-artifacts": "Actions and artifacts",
   transport: "Transport",
   rooms: "Rooms",
   decisions: "Decisions",
@@ -14,7 +13,6 @@ export default {
   discovery: "Discovery",
   errors: "Errors",
   schema: "Schema reference",
-  "rest-api": "REST API (OpenAPI)",
   interop: "Interop",
   changelog: "Specification history",
 };

@@ -12,7 +12,6 @@ export default {
   "build-a-host": "Build a GRP host",
   architecture: "Architecture",
   concepts: "Concepts",
-  "coordination-candidate": "Coordination support",
+  "coordination-support": "Coordination support",
   "upgrading-coordination": "Upgrading to GRP 1.0",
-  sdk: { title: "SDKs", display: "hidden" },
 };

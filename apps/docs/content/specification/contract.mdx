@@ -48,7 +48,7 @@ receipt payloads, mechanism identifiers or signing identities.
   conclusion until completed or canceled. It does not invalidate earlier receipts.
 - Optional expected-revision headers add scoped preconditions. Conversation and
   room-global observations are distinct; artifact/review/claim fences remain
-  resource-local. See the [lifecycle contract](/specification/actions-artifacts-candidate).
+  resource-local. See the [lifecycle contract](/specification/actions-artifacts).
 
 This is not permission to change other inherited requirements. Experimental
 phased foreground and generic working signals are not supported by this profile.
@@ -117,8 +117,8 @@ takes precedence. Its presence is not independent conformance certification.
 `docs/reference/openapi/grp-v1.0-coordination.openapi.json` is the versioned REST
 subset; `grp-v0.2-coordination.openapi.json` is the same subset with the `0.2`
 labels. Each inherits unchanged base operations from the separate `0.1` file and
-omits generic working-signal paths. The [review lifecycle](/specification/actions-artifacts-candidate)
-and [turn/read contracts](/specification/coordination-candidate) describe its
+omits generic working-signal paths. The [review lifecycle](/specification/actions-artifacts)
+and [turn/read contracts](/specification/reads-turns-presence) describe its
 resource shapes and fences; explicitly experimental-only behavior is excluded.
 No new universal discussion phase, auto-approval or convergence rule is introduced.
 

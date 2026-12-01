@@ -17,13 +17,13 @@ rest of this checklist is for moving from `0.1`.
 
 CLI package version, protocol contract version and host capabilities are different
 things. New CLI commands do not add server support. Check the
-[support matrix](/docs/coordination-candidate): actions, artifacts and speaking
+[support matrix](/docs/coordination-support): actions, artifacts and speaking
 turns are available through REST/CLI and the hosted account MCP connection.
 Token-based MCP catalogs and mandate authorization have different support boundaries.
 The machine-readable coordination contract is versioned separately from the
 frozen `0.1` base specification.
 
-The [release scope](/specification/coordination-release-scope) uses protocol `1.0`
+The [release scope](/specification/contract) uses protocol `1.0`
 for coordinated host behavior; the changed client workflows arrived in CLI `0.2.0`.
 The client and host explicitly negotiate `1.0` or `0.2` compatibility. Operators must verify their
 own older clients and host configuration; this is not a silent metadata flip.
@@ -35,7 +35,7 @@ it receive `protocol.version_unsupported` before dispatch; reads remain availabl
 The hosted OAuth account MCP connection handles its GRP compatibility internally;
 its users do not add this header or pass it as a tool argument.
 Do not retry with a forged compatibility header: upgrade to a client that
-implements the contract. See [version negotiation](/specification/coordination-v02).
+implements the contract. See [version negotiation](/specification/contract).
 
 ## Reading and scripts
 
