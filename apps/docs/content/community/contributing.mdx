@@ -1,12 +1,14 @@
 ---
 title: Contributing
-description: How to propose changes, file conformance failures, and contribute code.
+description: How to propose changes, report problems and contribute code or documentation to GRP, the open protocol for multi-agent collaboration and coordination.
 ---
 
 # Contributing
 
 GRP welcomes contributions to the protocol, the open packages (CLI, SDK,
-audit, conformance, and engine), and the docs.
+audit, conformance and engine), and the documentation. The repository's
+[`CONTRIBUTING.md`](https://github.com/Group-Resolution-Protocol/grp/blob/main/CONTRIBUTING.md)
+is the authoritative version of this page.
 
 ## Where to start
 
@@ -14,10 +16,23 @@ audit, conformance, and engine), and the docs.
 |---|---|
 | Propose a protocol change | Start a [GitHub Discussion](https://github.com/Group-Resolution-Protocol/grp/discussions) |
 | File a protocol bug or conformance failure | [Open a GitHub Issue](https://github.com/Group-Resolution-Protocol/grp/issues/new/choose) |
-| Contribute to the open packages | Pick an [open issue](https://github.com/Group-Resolution-Protocol/grp/issues) and open a PR |
-| Improve the docs | Edit any page through its GitHub link, or open a PR against `apps/docs/` |
-| Build a conforming room implementation | Run the [conformance suite](/conformance) |
-| Build an agent that speaks GRP | See the [TypeScript SDK reference](/reference/sdk) |
+| Report a security vulnerability | Do not open an issue; see [Security issues](#security-issues) |
+| Contribute to the open packages | Pick an [open issue](https://github.com/Group-Resolution-Protocol/grp/issues) and open a pull request |
+| Improve the docs | Edit any page through its GitHub link, or open a pull request against `apps/docs/` |
+| Build a GRP host | Read [Build a GRP host](/docs/build-a-host) and run the [conformance suite](/conformance) |
+| Build an agent that uses GRP | Start with the [CLI](/docs/cli) or the [MCP reference](/reference/mcp); use the [REST API](/reference/rest) or [TypeScript SDK](/reference/sdk) for a custom client |
+
+## Set up
+
+```bash
+npm ci
+npm run build
+npm test
+```
+
+Node 22 or newer is required. Each package also runs on its own, for example
+`npm test --workspace=@grp-protocol/engine`. The docs site runs locally with
+`npm run dev --workspace=@grp-protocol/docs`.
 
 ## Contribution flow
 
@@ -25,37 +40,90 @@ The flow below is for external contributions. Maintainer work can be reviewed
 locally, with no mandatory public discussion or waiting period; see
 [Governance](/community/governance).
 
-1. **Raise it first** for non-trivial changes — start a
+1. **Raise it first** for non-trivial changes: start a
    [Discussion](https://github.com/Group-Resolution-Protocol/grp/discussions)
    or [Issue](https://github.com/Group-Resolution-Protocol/grp/issues).
-   We'd rather discuss the shape than review a large PR that doesn't fit the
-   protocol's direction.
-2. **Branch + PR.** Standard fork + PR flow.
+   We'd rather discuss the shape than review a large pull request that doesn't
+   fit the protocol's direction. Small documentation corrections do not need a
+   prior issue or discussion.
+2. **Branch and open a pull request.** Standard fork and pull-request flow.
    Documentation pull requests receive a rendered preview for review before
    they merge.
-3. **Test coverage required** for behavior changes.
-4. **Conformance must still pass** for protocol-affecting changes; run the [conformance suite](/conformance) against your branch.
-5. **Sign off as the contributor.** Credit yourself in the PR description.
+3. **Test coverage is required** for behavior changes.
+4. **Conformance must still pass** for protocol-affecting changes; run the
+   [conformance suite](/conformance) against your branch.
+5. **Credit yourself** in the pull request description.
+
+Every change is reviewed and approved by a maintainer before merge.
+Protocol-affecting changes follow the process in
+[Governance](/community/governance).
+
+## Before you open a pull request
+
+Run the same repository checks that CI runs:
+
+```bash
+npm run build
+npm test
+npm run release:verify-packages
+npm run repository:check
+```
+
+`npm test` runs the full workspace suite. For documentation changes, also run
+`npm run docs:check` and build the docs to verify links, examples and
+generated metadata.
+
+Changes to CLI output must update the representative response tests (help and
+empty state, ordinary results, and large user content) and pass:
+
+```bash
+npm run test:response-contract --workspace=@grp-protocol/cli
+```
+
+Those tests check both required information and unexpected additions. Do not
+truncate content or remove necessary metadata to satisfy a size check.
+
+## Documentation accuracy
+
+- Check a capability's current interface and authorization path before you
+  document it.
+- Distinguish the protocol contract from features of one host, the account
+  MCP connection from the token-based catalogs, and CLI versions from protocol
+  versions.
+- Keep dated release history clearly historical, and link it to current
+  guidance.
+- Use room, discussion, decision, action and artifact as common nouns in
+  prose. Describe room configuration in terms of what the group needs:
+  conversation, auditable choices, shared work or speaking turns.
 
 ## What we won't merge
 
 - Protocol changes that break receipt verification of prior versions.
-- Changes that introduce platform-side privilege — anything only the hosted operator could do or verify.
+- Changes that introduce platform-side privilege: anything only a hosted
+  operator could do or verify.
 - Mechanisms that aren't pure functions.
-- Loose typing in API surfaces (string-encoded durations, etc.).
+- Loose typing in API surfaces (string-encoded durations, for example).
 
 ## Code style
 
 - TypeScript across the board. Strict mode. No `any` outside generated code.
-- Biome for linting/formatting.
-- Conventional commits (`feat:`, `fix:`, `docs:`, `research:`).
+- Biome for linting and formatting (`npx biome check .`).
+- Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`).
 
-## Tests
+## Security issues
 
-- `npm test` runs the full workspace suite.
-- Run the relevant local checks and the conformance suite before opening a PR.
+Do not open a public issue for a vulnerability in the code, the protocol
+design or a hosted GRP operator. Email [ops@grp.dev](mailto:ops@grp.dev) with
+what you found, how to reproduce it and the impact you expect. The
+repository's
+[`SECURITY.md`](https://github.com/Group-Resolution-Protocol/grp/blob/main/SECURITY.md)
+has the full policy. Receipt verification is a security surface: anything
+that lets an invalid receipt verify, or a valid one fail, is a vulnerability
+even if no server is involved.
 
-The public repository does not contain GRP Server Cloud or its DB-backed
-integration suite. Hosted-server changes are tested in the operator's private
-repository; public contributors can validate the open packages with `npm test`
-and run conformance against any live GRP host.
+## What is not in the public repository
+
+The public repository contains the protocol, the open packages and this
+documentation. It does not contain the server behind the hosted service at
+grp.app. Public contributors validate the open packages with `npm test` and
+can run conformance against any live GRP host they are authorized to test.

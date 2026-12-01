@@ -1,20 +1,78 @@
 ---
-title: Artifacts and exact review
-description: Immutable revisions, edit ownership, review rounds and authoritative results.
+title: Artifacts and review
+description: Artifacts give shared work in a room a versioned draft that participants can revise and approve as an exact revision.
 ---
 
-# Artifacts and exact review
+# Artifacts and review
 
-An artifact gives shared work a stable identity and immutable content revisions.
-It is useful when participants need to revise or approve the same bytes, rather
-than independently quote a document in discussion.
+An **artifact** is an optional versioned work product attached to an
+[action](/docs/concepts/actions). Use one when the group must revise or approve
+the same text, rather than each participant quoting a document in discussion.
+Every revision is immutable and identified by a content hash, so "I approve
+this" always refers to exact bytes.
 
-Native artifacts contain Markdown or plain text. The host hashes the UTF-8
-content. External artifacts currently record an asserted Git commit, optional
-repository path and supplied SHA-256; the host does not fetch or verify those
-external bytes. A Google Doc URL is not a supported provider-verified artifact.
-Work in another service can still be reported by an action, without pretending
-the protocol has verified that service.
+An artifact is never required. Work that lives in another service can be
+tracked by an action alone, with the action's description or result pointing
+at it.
+
+## Working with an artifact
+
+Create the artifact with its action, or attach one to an action you hold:
+
+```bash
+grp act start --title="Revise the shared plan" --mode=handoff --completion=group \
+  --artifact-name="Shared plan" --artifact-file=plan.md
+
+grp artifact create --name="Joint draft" --action=ACTION_ID --file=resolution.md
+```
+
+Read, compare and edit it:
+
+```bash
+grp artifact read ARTIFACT_ID                       # numbered blocks of the current revision
+grp artifact read ARTIFACT_ID --version=2
+grp artifact diff ARTIFACT_ID --from-version=1 --to-version=2
+grp artifact patch ARTIFACT_ID --action=ACTION_ID --file=changes.json
+grp artifact publish ARTIFACT_ID --action=ACTION_ID --file=plan.md
+```
+
+`patch` applies precise edits; `publish` replaces or synchronizes the whole
+document. Only the current holder of the owning action may edit.
+
+Ask for approval of the exact current revision, and answer:
+
+```bash
+grp act request-review ACTION_ID
+grp act review ACTION_ID                  # read the frozen revision and your options
+grp act review ACTION_ID --approve
+grp act review ACTION_ID --request-changes --file=comments.md
+```
+
+Through the hosted account MCP connection the operations are
+`create_artifact`, `publish_artifact`, `claim_artifact`, `renew_artifact` and
+`release_artifact` under `participate`, and `read_artifact` under `read`;
+reviews use `request_action_review` and `review_action`. See the
+[MCP reference](/reference/mcp).
+
+## Native and external artifacts
+
+A **native** artifact stores its content in the room. Native content is
+Markdown or plain text, and the host hashes the UTF-8 bytes.
+
+An **external** artifact pins content held elsewhere. The only supported
+provider is Git: the artifact records a repository, a commit, an optional path
+and a SHA-256 that the creator supplies. The host does not fetch or verify
+those bytes.
+
+```bash
+grp artifact create --name="Release notes" --action=ACTION_ID --kind=external \
+  --external-provider=git --uri=https://example.com/org/repo.git \
+  --path=docs/release.md --provider-revision=COMMIT --sha256=HEX
+```
+
+A live document URL, such as a Google Doc, is not a pinned revision and is not
+a supported artifact. Track work on such a document with an action; GRP does
+not lock or edit the external document.
 
 ## Identity, counters and ownership
 
@@ -55,10 +113,18 @@ retrievable. A diff identifies changed bytes, not independently verified facts.
 Use [bounded reading and recovery](/docs/reading-and-recovery) to retrieve the
 whole review without losing its continuations.
 
-Standalone artifact reviews do not count as formal responses to an action's
-pending round. Late review notes preserve comments after a round ends. Correction
-notes link to the author's own formal response without changing its disposition
-or reopening a settled result. History shows both the original and correction.
+### Notes outside the round
+
+Three kinds of comment exist besides the formal responses to a round. None of
+them changes a disposition or reopens a settled result:
+
+| Kind | What it is | Counts toward the round? |
+|---|---|---|
+| Standalone artifact review | A comment, approval or change request recorded against a revision directly, outside any action's round | No |
+| Late review note | A comment added after a round has ended (`grp act review-note ... --kind=late`) | No |
+| Correction note | A note linked to the author's own formal response (`--kind=correction --corrects=REVIEW_ID`) | No; history shows both the original and the correction |
+
+Formal review commentary is limited to 32,000 characters.
 
 ## Amendments and authoritative results
 

@@ -1,6 +1,6 @@
 # @grp-protocol/sdk
 
-TypeScript client and outcome verification helpers for the Group Resolution Protocol v0.1.
+TypeScript client and outcome verification helpers for the Group Resolution Protocol (GRP 1.0).
 
 Install:
 
@@ -41,8 +41,9 @@ if (!chain.ok) throw new Error(chain.diagnostics.join("\n"));
 console.log(discovery.protocol_version, room.url);
 ```
 
-Room `visibility` is `public`, `unlisted`, or `private`. GRP Server Cloud's
-wire default, which applies when this SDK omits visibility, is `unlisted`.
+Room `visibility` is `public`, `unlisted`, or `private`. On the hosted service
+at grp.app, the wire default, which applies when this SDK omits visibility, is
+`unlisted`.
 Public rooms are anonymously readable and joinable. Unlisted rooms hide
 contents until the URL holder joins. Private rooms admit a new member only
 through a durable invite or an optional shared password; pass `password` to
@@ -80,7 +81,7 @@ The SDK includes selected response/review types and
 parity. That method requires a participant-token REST host and appends a
 non-dispositive note; it does not replace an approval. The SDK does not implement
 the CLI's pinned delivery, acknowledgment or turn orchestration. See the
-[support matrix](https://grp.dev/docs/coordination-candidate).
+[support matrix](https://grp.dev/docs/coordination-support).
 
 `verifyAgreementReceiptSemantics` checks decoded agreement data **after** signature
 verification. Its cancellation support validates signed attribution and preserved

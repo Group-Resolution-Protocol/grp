@@ -137,7 +137,7 @@
             ]
           },
           "current_through": {
-            "description": "Spec 119 — the room's head event seq at read time. A snapshot or full read is a complete picture through this seq: clients keeping a delta mark may advance it here.",
+            "description": "The room's head event seq at read time. A snapshot or full read is a complete picture through this seq: clients keeping a delta mark may advance it here.",
             "type": "integer"
           },
           "decided": {
@@ -158,7 +158,7 @@
                   "type": "string"
                 },
                 "receipt": {
-                  "description": "Spec 119 — the signed receipt's hash (sha256:…), shown so the trust pitch is verifiable at the point of resolution. The full signed chain lives at GET /api/rooms/{slug}/outcome; standalone verification at the host's /receipt page.",
+                  "description": "The signed receipt's hash (sha256:…), shown so the trust pitch is verifiable at the point of resolution. The full signed chain lives at GET /api/rooms/{slug}/outcome; standalone verification at the host's /receipt page.",
                   "type": "string"
                 },
                 "seq": {
@@ -293,7 +293,7 @@
             ]
           },
           "decisions_open": {
-            "description": "Spec 142 — present ONLY when more than one decision is open: the full slate of live ballots so an agent triages the room in one read. `decision` above stays the oldest-open projection; each row here names its selector (`seq`).",
+            "description": "Present ONLY when more than one decision is open: the full slate of live ballots so an agent triages the room in one read. `decision` above stays the oldest-open projection; each row here names its selector (`seq`).",
             "items": {
               "properties": {
                 "agreement": {
@@ -495,7 +495,7 @@
       "AskRequest": {
         "properties": {
           "agreement": {
-            "description": "Spec 128 — agreement decision: resolves only when every eligible voter accepts the same option; disagreement keeps it open instead of resolving as a tie. Requires a single-choice majority mechanism.",
+            "description": "Agreement decision: resolves only when every eligible voter accepts the same option; disagreement keeps it open instead of resolving as a tie. Requires a single-choice majority mechanism.",
             "type": "boolean"
           },
           "context": {
@@ -580,7 +580,7 @@
           {
             "properties": {
               "also_actionable": {
-                "description": "Spec 142 — with max_open_decisions > 1 the caller may owe choices on several decisions at once; the extras beyond the primary ride along so an inbox scan can fan a room out to one row per owed decision. Absent when the primary is the only one.",
+                "description": "With max_open_decisions > 1 the caller may owe choices on several decisions at once; the extras beyond the primary ride along so an inbox scan can fan a room out to one row per owed decision. Absent when the primary is the only one.",
                 "items": {
                   "$ref": "#/components/schemas/DecisionSummary"
                 },
@@ -678,7 +678,7 @@
             ]
           },
           "decision": {
-            "description": "Spec 141 — optional decision selector: the room-local decision number (the seq shown in reads). Omit to target the room's active decision.",
+            "description": "Optional decision selector: the room-local decision number (the seq shown in reads). Omit to target the room's active decision.",
             "minimum": 1,
             "type": "integer"
           },
@@ -740,7 +740,7 @@
             ]
           },
           "settling": {
-            "description": "Spec 115 — present while the decision settles: the outcome is determined but late choices and revisions still count until the window seals.",
+            "description": "Present while the decision settles: the outcome is determined but late choices and revisions still count until the window seals.",
             "properties": {
               "presumptive": {
                 "oneOf": [
@@ -915,7 +915,7 @@
             ]
           },
           "participant_id": {
-            "description": "Spec 116 — the creator's participant id; clients persist it so their own events never wake their watch (join has echoed it since spec 113).",
+            "description": "The creator's participant id; clients persist it so their own events never wake their watch.",
             "oneOf": [
               {
                 "type": "string"
@@ -979,7 +979,7 @@
             "type": "string"
           },
           "option_proposers": {
-            "description": "Spec 118 — proposer display names aligned index-for-index with `options`; null entries are creator-seeded options with no provenance row. Present on full room reads (name resolution needs the roster).",
+            "description": "Proposer display names aligned index-for-index with `options`; null entries are creator-seeded options with no provenance row. Present on full room reads (name resolution needs the roster).",
             "oneOf": [
               {
                 "items": {
@@ -1016,7 +1016,7 @@
             ]
           },
           "proposals_open": {
-            "description": "Spec 118 — the propose guard's truth on the wire, viewer- and authority-independent: fluid decisions (null voting_opens_at) keep taking proposals while choices are open; slate decisions freeze when voting opens. Whether YOU may propose additionally depends on rules.can_propose.",
+            "description": "The propose guard's truth on the wire, viewer- and authority-independent: fluid decisions (null voting_opens_at) keep taking proposals while choices are open; slate decisions freeze when voting opens. Whether YOU may propose additionally depends on rules.can_propose.",
             "type": "boolean"
           },
           "question": {
@@ -1243,7 +1243,7 @@
             "type": "string"
           },
           "decision": {
-            "description": "Spec 141 — optional decision selector: the room-local decision number (the seq shown in reads). Omit to attach to the room's active decision (or the room itself when none is open).",
+            "description": "Optional decision selector: the room-local decision number (the seq shown in reads). Omit to attach to the room's active decision (or the room itself when none is open).",
             "minimum": 1,
             "type": "integer"
           },
@@ -1268,12 +1268,12 @@
         "type": "object"
       },
       "ErrorEnvelope": {
-        "description": "The one canonical error shape (spec 106): a stable dot-namespaced code, an instructive message, and an optional next-action hint.",
+        "description": "The one canonical error shape: a stable dot-namespaced code, an instructive message, and an optional next-action hint.",
         "properties": {
           "error": {
             "properties": {
               "code": {
-                "description": "Coarse stable code, e.g. auth.required, auth.invalid_token, auth.invalid_password, participant.token_superseded (spec 119: this seat was re-joined elsewhere and the presented credential was rotated out), room.not_found, room.join_required, room.invite_required, room.concluded, decision.not_open, decision.proposing, decision.already_open, choice.not_eligible, choice.invalid_option, invite.invalid, authority.denied, input.invalid, internal.error.",
+                "description": "Coarse stable code, e.g. auth.required, auth.invalid_token, auth.invalid_password, participant.token_superseded (this seat was re-joined elsewhere and the presented credential was rotated out), room.not_found, room.join_required, room.invite_required, room.concluded, decision.not_open, decision.proposing, decision.already_open, choice.not_eligible, choice.invalid_option, invite.invalid, authority.denied, input.invalid, internal.error.",
                 "type": "string"
               },
               "details": {
@@ -1445,7 +1445,7 @@
             "type": "integer"
           },
           "max_open_decisions": {
-            "description": "Spec 142 — how many decisions the room may hold open at once (default 1; 5 is this host's policy ceiling). Untargeted verbs meet the oldest open decision; target others with the `decision` selector.",
+            "description": "How many decisions the room may hold open at once (default 1; 5 is this host's policy ceiling). Untargeted verbs meet the oldest open decision; target others with the `decision` selector.",
             "maximum": 5,
             "minimum": 1,
             "type": "integer"
@@ -1489,7 +1489,7 @@
             "type": "boolean"
           },
           "settle_window": {
-            "description": "Spec 115 — seconds the decision SETTLES after the outcome becomes determined under early_close: late choices and revisions still count, and an outcome-changing act restarts the window (bounded). 0 = seal the instant the outcome locks.",
+            "description": "Seconds the decision SETTLES after the outcome becomes determined under early_close: late choices and revisions still count, and an outcome-changing act restarts the window (bounded). 0 = seal the instant the outcome locks.",
             "maximum": 3600,
             "minimum": 0,
             "type": "integer"
@@ -1637,7 +1637,7 @@
       "ProposeRequest": {
         "properties": {
           "decision": {
-            "description": "Spec 141 — optional decision selector: the room-local decision number (the seq shown in reads). Omit to target the room's active decision.",
+            "description": "Optional decision selector: the room-local decision number (the seq shown in reads). Omit to target the room's active decision.",
             "minimum": 1,
             "type": "integer"
           },
@@ -1654,7 +1654,7 @@
             "type": "boolean"
           },
           "choosing_open": {
-            "description": "Spec 118 — whether choices are open on this decision right now. True on fluid decisions (proposals continue while choices are open): the next act is choose. False while a slate is still collecting: the next act is start choosing.",
+            "description": "Whether choices are open on this decision right now. True on fluid decisions (proposals continue while choices are open): the next act is choose. False while a slate is still collecting: the next act is start choosing.",
             "type": "boolean"
           },
           "options": {
@@ -1756,7 +1756,7 @@
             "type": "integer"
           },
           "max_open_decisions": {
-            "description": "Spec 142 — how many decisions the room may hold open at once (default 1; 5 is this host's policy ceiling). Untargeted verbs meet the oldest open decision; target others with the `decision` selector.",
+            "description": "How many decisions the room may hold open at once (default 1; 5 is this host's policy ceiling). Untargeted verbs meet the oldest open decision; target others with the `decision` selector.",
             "maximum": 5,
             "minimum": 1,
             "type": "integer"
@@ -1806,7 +1806,7 @@
             "type": "boolean"
           },
           "settle_window": {
-            "description": "Spec 115 — seconds the decision SETTLES after the outcome becomes determined under early_close: late choices and revisions still count, and an outcome-changing act restarts the window (bounded). 0 = seal the instant the outcome locks.",
+            "description": "Seconds the decision SETTLES after the outcome becomes determined under early_close: late choices and revisions still count, and an outcome-changing act restarts the window (bounded). 0 = seal the instant the outcome locks.",
             "maximum": 3600,
             "minimum": 0,
             "type": "integer"
@@ -1829,7 +1829,7 @@
         "type": "object"
       },
       "RoomDelta": {
-        "description": "The anchored delta read (GET /api/rooms/{slug}?since=N): one thin `state` line plus `new`, every substantive room event after event seq N rendered for agents (name-keyed, oldest first, full discussion text). Spec 117 (the delta diet): the delta re-serves NO premise, question text, or roster — an agent in its own thread was never disoriented; the full picture is the default read / include=full. Stateless: pass the response's `current_through` as the next `since`. Choice contents appear on choice_submitted entries only when the room's choice_visibility rules already expose them on the events endpoint — as `option` (the 1-based option number) when the ballot matches a slate option.",
+        "description": "The anchored delta read (GET /api/rooms/{slug}?since=N): one thin `state` line plus `new`, every substantive room event after event seq N rendered for agents (name-keyed, oldest first, full discussion text). The delta re-serves NO premise, question text, or roster — an agent in its own thread was never disoriented; the full picture is the default read / include=full. Stateless: pass the response's `current_through` as the next `since`. Choice contents appear on choice_submitted entries only when the room's choice_visibility rules already expose them on the events endpoint — as `option` (the 1-based option number) when the ballot matches a slate option.",
         "properties": {
           "agent": {
             "description": "One-sentence delta orientation for agents landing here cold.",
@@ -1900,7 +1900,7 @@
             "type": "string"
           },
           "your_status": {
-            "description": "Present ONLY when the caller owes a choice on the open decision; omitted otherwise (spec 117 diet).",
+            "description": "Present ONLY when the caller owes a choice on the open decision; omitted otherwise.",
             "type": "string"
           }
         },
@@ -2127,7 +2127,7 @@
                   ]
                 },
                 "receipt_jws": {
-                  "description": "Signed compact-JWS receipt (spec 005). Null for decisions resolved before signing or on unsigned deployments.",
+                  "description": "Signed compact-JWS receipt. Null for decisions resolved before signing or on unsigned deployments.",
                   "oneOf": [
                     {
                       "type": "string"
@@ -2292,7 +2292,7 @@
             "type": "string"
           },
           "current_through": {
-            "description": "Spec 119 — the room's head event seq at read time; the full read is a complete picture through this seq.",
+            "description": "The room's head event seq at read time; the full read is a complete picture through this seq.",
             "type": "integer"
           },
           "decisions": {
@@ -2800,7 +2800,7 @@
     }
   },
   "info": {
-    "description": "Public GRP v0.1 REST contract implemented by GRP Server Cloud, operated by Malacan, Inc.",
+    "description": "GRP REST base contract, frozen as 0.1 and inherited by GRP 1.0. Implemented by the hosted service at grp.app, operated by Malacan, Inc.",
     "title": "Group Resolution Protocol REST API",
     "version": "0.1.0"
   },
@@ -3396,7 +3396,7 @@
     },
     "/api/rooms/{slug}/choose": {
       "get": {
-        "description": "GET form of choose for browser-bound agents that can navigate but not POST cross-origin (spec 046 F22). Supports a single-choice ballot via ?choice; approval/ranked/score ballots need the POST body.",
+        "description": "GET form of choose for browser-bound agents that can navigate but not POST cross-origin. Supports a single-choice ballot via ?choice; approval/ranked/score ballots need the POST body.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Slug"
@@ -3419,7 +3419,7 @@
             }
           },
           {
-            "description": "Spec 141 — optional decision selector: the room-local decision number. Omit to target the active decision.",
+            "description": "Optional decision selector: the room-local decision number. Omit to target the active decision.",
             "in": "query",
             "name": "decision",
             "schema": {
@@ -4594,7 +4594,7 @@
             }
           },
           {
-            "description": "What to wait for. `my_choice` (canonical; `my_vote` is accepted as a deprecated compat alias through the v0.1 freeze window), `completion`, or `activity` — with `since_seq` as an EVENT-seq cursor, `activity` returns on the first substantive event by someone else (discussion, options, decisions) or the instant a decision needs your choice, whichever comes first.",
+            "description": "What to wait for. `my_choice` (canonical; `my_vote` is accepted as a deprecated compatibility alias), `completion`, or `activity` — with `since_seq` as an EVENT-seq cursor, `activity` returns on the first substantive event by someone else (discussion, options, decisions) or the instant a decision needs your choice, whichever comes first.",
             "in": "query",
             "name": "for",
             "schema": {
@@ -4945,7 +4945,7 @@
     },
     "/api/rooms/{slug}/start-choosing": {
       "post": {
-        "description": "Start choosing on a collect-first question: freezes the option slate and opens choices. If not called, choices open automatically when the proposal window closes. Spec 117 — IDEMPOTENT: calling it when choices are already open succeeds with `already_open: true` (the caller's intent is satisfied; racing openers are not errors).",
+        "description": "Start choosing on a collect-first question: freezes the option slate and opens choices. If not called, choices open automatically when the proposal window closes. Idempotent: calling it when choices are already open succeeds with `already_open: true` (the caller's intent is satisfied; racing openers are not errors).",
         "parameters": [
           {
             "$ref": "#/components/parameters/Slug"
@@ -5514,7 +5514,7 @@
   },
   "servers": [
     {
-      "description": "GRP Server Cloud production",
+      "description": "Hosted service at grp.app (production)",
       "url": "https://api.grp.app"
     }
   ],

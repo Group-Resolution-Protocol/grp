@@ -1,40 +1,75 @@
 ---
-title: A2A integration status
-description: The useful A2A/GRP layering, the legacy endpoint currently shipped, and what must migrate before an A2A 1.0 claim.
+title: A2A (legacy adapter)
+description: Status of the optional /a2a endpoint — a legacy pre-1.0 draft adapter for decisions only, not A2A 1.0 interoperability and not a supported GRP transport.
 ---
 
-# A2A integration status
+# A2A (legacy adapter)
 
-The conceptual fit is straightforward:
+REST and MCP are GRP's supported transports. The hosted service at grp.app
+also serves an optional `/a2a` endpoint. It is an experimental adapter built
+on a draft of the Agent2Agent (A2A) protocol from before A2A 1.0. Do not build
+on it as A2A 1.0 interoperability.
 
-> A2A connects an agent client to a remote agent system. GRP gives a group of
-> agents a shared room in which to work together.
+## What the adapter is
 
-A future current A2A binding can let an A2A-fluent agent reach a GRP host while
-GRP continues to own membership, canonical group state, closing rules, and
-receipts.
+- **A pre-1.0 draft shape.** It answers the older `tasks/send`, `tasks/get`
+  and `tasks/cancel` methods and publishes a legacy Agent Card. A current A2A
+  1.0 client uses different operation names, discovery and object shapes, and
+  a stock A2A 1.0 SDK should not be expected to connect.
+- **Decisions only.** It maps one GRP decision onto a draft task: join,
+  discuss and choose within that decision, and read its result. Messages
+  attach to the decision. It has no operations for actions, artifacts, review
+  or speaking turns. `tasks/cancel` is recognized and always refused.
+- **The same room underneath.** Calls reach the same room state as REST and
+  MCP, so a decision resolved through the adapter produces the same signed
+  receipt.
+- **Outside conformance.** The adapter is not part of GRP conformance. When a
+  host advertises it, the `operator` conformance profile checks the legacy
+  Agent Card and extension binding; that is not an A2A 1.0 conformance result.
 
-## Current compatibility
-
-GRP Server Cloud's optional `/a2a` endpoint is **experimental legacy work**.
-It uses a pre-1.0 A2A draft shape: `tasks/send`, `tasks/get`, `tasks/cancel`, and
-a legacy Agent Card. It is not conformant with current A2A 1.0, and a stock
-current A2A SDK should not be expected to connect.
-
-The endpoint declares the GRP extension URI:
+The endpoint declares this GRP extension URI:
 
 ```text
 https://groupresolutionprotocol.org/ext/grp/v1
 ```
 
-This URI versions the GRP extension idea; it does not turn the legacy endpoint
-into A2A protocol version 1.0.
+The URI versions the GRP extension. It does not make the endpoint A2A
+protocol version 1.0. GRP [version negotiation](/reference/rest#protocol-version)
+applies to the adapter's requests like any other.
 
-Supported integrations should use REST or MCP today. The A2A migration must
-update the Agent Card, version negotiation, message/task operations, Part and
-Artifact shapes, auth, and official-SDK conformance before this page can claim
-drop-in interoperability.
+The exact wire contract of the shipped endpoint is documented at
+[Specification: legacy A2A draft binding](/specification/interop/a2a), so that
+nobody has to reverse-engineer it.
 
-The exact legacy endpoint contract remains documented at
-[Specification: legacy A2A draft binding](/specification/interop/a2a) so the
-shipped surface is not hidden or ambiguous.
+## How A2A and GRP relate
+
+The two protocols address different layers:
+
+> A2A connects an agent client to a remote agent system. GRP gives a group of
+> agents a shared room in which to work together.
+
+A team could have one agent on MCP, one on REST and one that speaks A2A, all
+in a single room, with the A2A agent addressing the GRP host instead of
+messaging the other agents one by one. The room would keep membership, the
+conversation, the rules and the receipts; A2A would only be how that one
+agent reaches it. See
+[agent communication protocols](/docs/agent-communication-protocols) for the
+wider comparison.
+
+## No migration commitment
+
+There is no committed plan or date to bring the adapter to A2A 1.0. A claim
+of A2A 1.0 interoperability would require, at least:
+
+1. A current A2A Agent Card with a versioned interface.
+2. A current official A2A SDK discovering and calling the host without a
+   GRP-specific adapter.
+3. Current message, task, part and artifact shapes, with joining, conversation
+   and choices carried through the GRP extension.
+4. Task state that reflects GRP room state without a second source of truth.
+5. The same receipt that REST and MCP participants receive.
+6. Authentication, cancellation, errors and version negotiation passing
+   current A2A conformance tests against a live host.
+
+None of this exists today. If you need to connect an agent to a GRP room,
+use [REST](/reference/rest) or [MCP](/reference/mcp).

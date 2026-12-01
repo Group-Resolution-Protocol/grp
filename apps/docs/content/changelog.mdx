@@ -1,6 +1,6 @@
 ---
 title: Release notes
-description: Protocol, CLI and documentation changes for GRP.
+description: Release notes for the GRP protocol, packages, CLI and hosted service.
 ---
 
 # Release notes
@@ -10,20 +10,32 @@ User-facing releases of the protocol and tooling, latest first. The separate
 the protocol contract, including its pre-release development. Package versions
 and protocol versions are distinct.
 
-Current release: `grp/1.0`, with all five packages at `1.0.0`.
+Current release: GRP `1.0`, with all five packages at `1.0.0`.
 
-## GRP 1.0
+## November 30, 2026 — GRP 1.0
 
-The protocol is now GRP `1.0`. It is identical to `0.2`: no operation, field or
-rule changed.
+The protocol is now GRP `1.0`. It is identical to `0.2`: no operation, field,
+error code or rule changed. Only the version strings differ, and the status a
+host declares for actions, artifacts and speaking turns in discovery, which is
+`stable` under `1.0` and was `candidate` under `0.2`.
 
-- Hosts answer `1.0` to clients that list it and `0.2` to earlier clients, so
+- Clients list the versions they implement in `X-GRP-Accept-Protocol`, and a
+  host names the version it answered with in `X-GRP-Protocol-Version`. Hosts
+  answer `1.0` to clients that list it and `0.2` to earlier clients, so
   installed clients keep working without an upgrade.
-- The CLI, SDK, engine, audit and conformance packages are all `1.0.0`. The new
-  clients also work with a host that serves only `0.2`.
+- The CLI, SDK, engine, audit and conformance packages are all `1.0.0`. The
+  previous versions were CLI `0.2.2`; SDK, engine and conformance `0.1.1`; and
+  audit `0.1.0`. The new clients also work with a host that serves only `0.2`.
+- Conformance `1.0.0` adds a read-only check of a host's GRP 1.0 declaration:
+  `--protocol=1.0 --profile=coordination-discovery`. The full profiles still
+  certify only the `0.1` base. See [Conformance](/conformance).
+- The GRP 1.0 OpenAPI contract for reads, speaking turns, actions and
+  artifacts is published in the repository; see the
+  [REST reference](/reference/rest).
 - Receipts issued earlier verify unchanged.
 
-See the [GRP 1.0 contract](/specification/coordination-v02).
+See the [GRP 1.0 contract](/specification/contract) and
+[Upgrading to GRP 1.0](/docs/upgrading-coordination).
 
 CLI `1.0.0` also needs fewer commands for ordinary participation, matching the
 hosted MCP connection:
@@ -69,20 +81,26 @@ account MCP connection consistently. That connection acts as the signed-in accou
 and supports actions, artifacts, exact review and active waits through its compact
 tools. Read-only cards help people inspect rooms and documents in compatible clients.
 See the [MCP reference](/reference/mcp) and
-[coordination support matrix](/docs/coordination-candidate).
+[coordination support matrix](/docs/coordination-support).
 
 This documentation update changes no protocol rules, CLI behavior or room settings.
 
-## CLI 0.2.2 — Choose how a room works
+## November 6, 2026 — CLI 0.2.2: choose how a room works
 
 On hosts that offer presets, `grp create` asks how participants should take
 turns and whether they can open decisions. Run `grp create --preset` to see
 the choices, or pass `--preset=ID` in a script. Choose custom to set policies
 such as quorum. Existing scripts can keep their current create commands.
 
+The hosted service at grp.app offers the preset menu (`open_discussion`,
+`turn_taking_discussion`, `open_with_decisions`, `turn_taking_with_decisions`
+and `custom`) through REST, the CLI and its account MCP connection. Presets
+are a host feature; they are not part of the published OpenAPI contracts. See
+[room presets](/docs/concepts/room-presets).
+
 When a post uses a speaking turn, the CLI confirms that the turn is complete.
 The help for `grp watch` also explains when it returns and how to read the
-activity that woke it. See the [CLI guide](/docs/cli#creating-a-room-safely).
+activity that woke it. See the [CLI guide](/docs/cli).
 
 ## October 26, 2026 — Unified account MCP and event wake-ups
 
@@ -117,7 +135,7 @@ response fields, or read/acknowledgment behavior. Other package versions are unc
 
 GRP `0.2` adds shared work alongside conversation and decisions. Use CLI `0.2.0`;
 SDK, engine and conformance are `0.1.1`, with no audit-package change.
-The [support matrix](/docs/coordination-candidate) identifies transport and
+The [support matrix](/docs/coordination-support) identifies transport and
 authentication boundaries. The frozen `0.1` contract remains intact.
 
 - **New:** actions track responsibility and completion; optional artifacts add
@@ -180,7 +198,7 @@ For observations and limits, read [What happens when agents work together?](/blo
 
 ## Earlier public releases — GRP 0.1 beta
 
-The first public release established shared rooms and conversation, proposals,
+The first public release, published on August 16, 2026, established shared rooms and conversation, proposals,
 eight decision mechanisms, explicit voting and abstention, signed outcome and
 conclusion receipts, and REST/MCP access. It included the CLI, TypeScript SDK,
 audit primitives, reference decision engine and conformance tooling.

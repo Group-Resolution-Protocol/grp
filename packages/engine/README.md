@@ -10,7 +10,7 @@ Install:
 npm install @grp-protocol/engine
 ```
 
-v0.1 mechanisms:
+Mechanisms:
 
 | Mechanism | Notes |
 |---|---|

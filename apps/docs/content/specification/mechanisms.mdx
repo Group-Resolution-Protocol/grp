@@ -1,11 +1,17 @@
 ---
 title: Mechanisms
-description: The pure aggregation function each room runs at decision close. Normative.
+description: The pure aggregation function a room runs when a decision closes. Mechanisms apply only to decisions, which are optional. Normative.
 ---
 
 # Mechanisms
 
 This section is **normative**.
+
+Mechanisms apply only to [decisions](/specification/decisions), and decisions
+are optional. A conversation-only room never runs a mechanism, and a host that
+offers only conversation-only rooms has nothing in this section to implement.
+Action completion rules (`holder`, `group`, `all`) are not mechanisms; see
+[Actions and artifacts](/specification/actions-artifacts).
 
 ## 1. Mechanism contract
 
@@ -39,23 +45,23 @@ mechanism: (parameters, eligible_voters, votes, deterministic_seed) → output
 
 ## 2. Mechanism enum
 
-A conforming room MUST recognize the following mechanism kinds at v0.1:
+A host that offers decisions MUST recognize the following mechanism kinds:
 
 | Kind | Status |
 |---|---|
-| `simple_majority` | REQUIRED at v0.1 |
-| `supermajority` | REQUIRED at v0.1 — a distinct enum value on the wire (single-choice ballot, 2/3 pass threshold) |
-| `plurality` | REQUIRED at v0.1 |
-| `approval` | REQUIRED at v0.1 |
-| `ranked_choice` | REQUIRED at v0.1 (IRV-style ranked choice) |
-| `ranked_pairwise` | REQUIRED at v0.1 (pairwise/beatpath ranked method) |
-| `score_vote` | REQUIRED at v0.1 |
-| `quadratic_vote` | REQUIRED at v0.1 |
+| `simple_majority` | REQUIRED |
+| `supermajority` | REQUIRED — a distinct enum value on the wire (single-choice ballot, 2/3 pass threshold) |
+| `plurality` | REQUIRED |
+| `approval` | REQUIRED |
+| `ranked_choice` | REQUIRED (IRV-style ranked choice) |
+| `ranked_pairwise` | REQUIRED (pairwise/beatpath ranked method) |
+| `score_vote` | REQUIRED |
+| `quadratic_vote` | REQUIRED |
 | `budget_allocation` | Reserved — configuring a room with it MUST be refused with a clear "not yet supported" error |
 | `conviction_vote` | Reserved — configuration refused |
 | `bilateral_negotiation` | Reserved — configuration refused |
 
-A room MUST run exactly the mechanism it was configured with — **no silent degradation** to a different mechanism, ever. Reserved identifiers exist so receipts carry forward without schema migration when those mechanisms land. Custom mechanisms MUST NOT be advertised under reserved names. v0.2 will define an extension namespace.
+A room MUST run exactly the mechanism it was configured with — **no silent degradation** to a different mechanism, ever. Reserved identifiers exist so receipts carry forward without schema migration when those mechanisms land. Custom mechanisms MUST NOT be advertised under reserved names. There is no extension namespace in GRP `1.0`; a later version may define one.
 
 ## 3. Ballot shapes and tallies
 
@@ -177,11 +183,11 @@ remain defined in [Receipts §7](/specification/receipts#7-verification-protocol
 
 6.1. A published adversarial simulation suite — synthetic agents with declared
 adversarial strategies — is the designed end-state for protocol release
-validation. It is not part of the v0.1 conformance profile or a gate that the
-v0.1 release claims to have completed.
+validation. It is not part of any conformance profile or a gate that a
+release claims to have completed.
 
 6.2. The suite includes (non-exhaustively): collusion, sybil swarms, weight-cap evasion, late-vote sniping, deliberation flooding, vote-flipping after position-update, mechanism-input fuzzing.
 
 6.3. Once that gate is adopted, its versioned cases, thresholds, failures, and
-results should ship with the protocol release they evaluate. The current v0.1
+results should ship with the protocol release they evaluate. The current
 gates are the conformance suite and the disclosed live trial program.

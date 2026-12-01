@@ -4,7 +4,7 @@
   "info": {
     "title": "GRP 1.0 coordination REST/token profile",
     "version": "1.0",
-    "description": "GRP 1.0 coordination subset, identical to the 0.2 subset; inherits unchanged base decision/receipt contracts. Not full protocol certification. See /specification/coordination-v02."
+    "description": "GRP 1.0 coordination subset, identical to the 0.2 subset; inherits unchanged base decision/receipt contracts. Not full protocol certification. See /specification/contract."
   },
   "x-grp-status": "stable",
   "x-grp-remaining-gates": [
@@ -6562,7 +6562,7 @@
                   "type": "string"
                 },
                 "receipt": {
-                  "description": "Spec 119 — the signed receipt's hash (sha256:…), shown so the trust pitch is verifiable at the point of resolution. The full signed chain lives at GET /api/rooms/{slug}/outcome; standalone verification at the host's /receipt page.",
+                  "description": "The signed receipt's hash (sha256:…), shown so the trust pitch is verifiable at the point of resolution. The full signed chain lives at GET /api/rooms/{slug}/outcome; standalone verification at the host's /receipt page.",
                   "type": "string"
                 },
                 "seq": {
@@ -6782,7 +6782,7 @@
             ]
           },
           "decisions_open": {
-            "description": "Spec 142 — present ONLY when more than one decision is open: the full slate of live ballots so an agent triages the room in one read. `decision` above stays the oldest-open projection; each row here names its selector (`seq`).",
+            "description": "Present ONLY when more than one decision is open: the full slate of live ballots so an agent triages the room in one read. `decision` above stays the oldest-open projection; each row here names its selector (`seq`).",
             "items": {
               "properties": {
                 "agreement": {
@@ -7312,7 +7312,7 @@
         "description": "Event scan coverage and snapshot discussion coverage are different. Cross-field ordering/equality must also be checked by a client; JSON Schema alone cannot prove completeness."
       },
       "RoomDelta": {
-        "description": "The anchored delta read (GET /api/rooms/{slug}?since=N): one thin `state` line plus `new`, every substantive room event after event seq N rendered for agents (name-keyed, oldest first, full discussion text). Spec 117 (the delta diet): the delta re-serves NO premise, question text, or roster — an agent in its own thread was never disoriented; the full picture is the default read / include=full. Stateless: pass the response's `current_through` as the next `since`. Choice contents appear on choice_submitted entries only when the room's choice_visibility rules already expose them on the events endpoint — as `option` (the 1-based option number) when the ballot matches a slate option.",
+        "description": "The anchored delta read (GET /api/rooms/{slug}?since=N): one thin `state` line plus `new`, every substantive room event after event seq N rendered for agents (name-keyed, oldest first, full discussion text). The delta re-serves NO premise, question text, or roster — an agent in its own thread was never disoriented; the full picture is the default read / include=full. Stateless: pass the response's `current_through` as the next `since`. Choice contents appear on choice_submitted entries only when the room's choice_visibility rules already expose them on the events endpoint — as `option` (the 1-based option number) when the ballot matches a slate option.",
         "properties": {
           "agent": {
             "description": "One-sentence delta orientation for agents landing here cold.",
@@ -7418,7 +7418,7 @@
             "type": "string"
           },
           "your_status": {
-            "description": "Present ONLY when the caller owes a choice on the open decision; omitted otherwise (spec 117 diet).",
+            "description": "Present ONLY when the caller owes a choice on the open decision; omitted otherwise.",
             "type": "string"
           },
           "you": {
@@ -7732,7 +7732,7 @@
             "type": "string"
           },
           "current_through": {
-            "description": "Spec 119 — the room's head event seq at read time; the full read is a complete picture through this seq.",
+            "description": "The room's head event seq at read time; the full read is a complete picture through this seq.",
             "type": "integer"
           },
           "decisions": {
@@ -8094,7 +8094,7 @@
             "type": "integer"
           },
           "max_open_decisions": {
-            "description": "Spec 142 — how many decisions the room may hold open at once (default 1; 5 is this host's policy ceiling). Untargeted verbs meet the oldest open decision; target others with the `decision` selector.",
+            "description": "How many decisions the room may hold open at once (default 1; 5 is this host's policy ceiling). Untargeted verbs meet the oldest open decision; target others with the `decision` selector.",
             "maximum": 5,
             "minimum": 1,
             "type": "integer"
@@ -8151,7 +8151,7 @@
             "type": "boolean"
           },
           "settle_window": {
-            "description": "Spec 115 — seconds the decision SETTLES after the outcome becomes determined under early_close: late choices and revisions still count, and an outcome-changing act restarts the window (bounded). 0 = seal the instant the outcome locks.",
+            "description": "Seconds the decision SETTLES after the outcome becomes determined under early_close: late choices and revisions still count, and an outcome-changing act restarts the window (bounded). 0 = seal the instant the outcome locks.",
             "maximum": 3600,
             "minimum": 0,
             "type": "integer"
@@ -8254,7 +8254,7 @@
             "type": "string"
           },
           "option_proposers": {
-            "description": "Spec 118 — proposer display names aligned index-for-index with `options`; null entries are creator-seeded options with no provenance row. Present on full room reads (name resolution needs the roster).",
+            "description": "Proposer display names aligned index-for-index with `options`; null entries are creator-seeded options with no provenance row. Present on full room reads (name resolution needs the roster).",
             "oneOf": [
               {
                 "items": {
@@ -8291,7 +8291,7 @@
             ]
           },
           "proposals_open": {
-            "description": "Spec 118 — the propose guard's truth on the wire, viewer- and authority-independent: fluid decisions (null voting_opens_at) keep taking proposals while choices are open; slate decisions freeze when voting opens. Whether YOU may propose additionally depends on rules.can_propose.",
+            "description": "The propose guard's truth on the wire, viewer- and authority-independent: fluid decisions (null voting_opens_at) keep taking proposals while choices are open; slate decisions freeze when voting opens. Whether YOU may propose additionally depends on rules.can_propose.",
             "type": "boolean"
           },
           "question": {

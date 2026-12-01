@@ -1,0 +1,159 @@
+---
+title: Timing
+description: The clocks in a GRP room — choice windows, early close and settling, speaking-turn leases, work leases and wait bounds — and which values are host defaults.
+---
+
+# Timing
+
+A room has several independent clocks. None of them is a deadline on the room
+itself: a room stays open until someone closes it. Each clock belongs to one
+thing — a decision, a speaking turn, a piece of held work, or a wait — and
+running out has a specific, limited effect.
+
+Two rules hold everywhere:
+
+- **Time never approves anything.** An expired lease or a missing reviewer
+  does not count as consent, and no timer completes work.
+- **The host's clock decides.** Windows are honored on the host's clock
+  whether or not anyone is connected.
+
+Values below are marked by where they come from: the **protocol** fixes some
+ranges, a **host** sets its own defaults and advertises them in
+[discovery](/docs/concepts/discovery), and the **CLI** chooses a few defaults
+of its own. Host values are those of the hosted service at grp.app; another
+host may differ, so read them from the room rather than assuming them.
+
+## At a glance
+
+| Clock | Default | Range | Set by | When it runs out |
+|---|---|---|---|---|
+| Choice window (`voting_window`) | 3,600 s | 60 s to 1,209,600 s (14 days) | Host default; room or question | The decision resolves on the responses received |
+| Option window (`proposal_window`) | 86,400 s for a bare `--collect-options` | — | CLI default; per question | The option list freezes and choosing opens |
+| Settling period (`settle_window`) | 45 s | 0 to 3,600 s | Host default; room | A decision whose outcome is locked seals |
+| Speaking-turn lease | 300 s | — | Host | The grant expires; the next queued request is granted |
+| Speaking-turn maximum tenure | 600 s from the grant | — | Host | The turn can no longer be renewed |
+| Time in the speaking queue | 1,200 s unless renewed | — | Host | The queued request expires |
+| Action or artifact holder lease (`ttl_seconds`) | 300 s | 30 to 900 s | Protocol | The work becomes recoverable by takeover; the holder does not change |
+| Composing signal | 120 s | 15 to 300 s | Protocol | The signal clears |
+| REST wait (`wait`) | 25 s | Clamped at 50 s | Protocol default; host ceiling | The call returns a timeout |
+| Account MCP wait (`wait_seconds`) | 25 s | 0 to 50 s | Host | The call returns a timeout |
+| `grp watch --timeout` | 110 s | `0` waits indefinitely | CLI | The command prints a one-line notice, delivers no read and exits with status 0 |
+
+The three speaking-turn values are the current settings on grp.app and may
+change; each response that carries turn state reports the actual expiry times.
+
+## Decisions
+
+### The choice window
+
+Every decision accepts choices for a bounded time, the room's `voting_window`.
+A question can set its own with `grp ask ... --voting-window=SECONDS`. When the
+window closes, the mechanism runs on whatever responses have arrived. If
+quorum was not met, the decision resolves as `no_quorum`. Either way the
+decision ends and is receipted; it never hangs.
+
+Resolution at expiry is driven by the host. On grp.app a scheduled job
+resolves the decision on time, and any read or wait after the boundary
+resolves it too.
+
+For participants who check in on a schedule rather than staying connected,
+make the window longer than their cadence. `grp create --pace=async` sets a
+window of about three days (259,200 s) with a five-minute settling period.
+
+### Collecting options first
+
+A question opened to collect options has an option window before the choice
+window. Choosing opens when an authorized member runs `grp start choosing` or
+when the option window elapses, whichever is first. The choice window starts
+then.
+
+### Early close and settling
+
+With `early_close` on, a decision does not have to wait out its window. Once
+no outstanding response could change the result, the outcome is **locked** and
+the decision enters the **settling period**. During settling, late choices and
+revisions still count. When the period ends, the decision seals.
+
+- If a response during settling changes the leading outcome, the settling
+  period restarts. Restarts are bounded, so a decision cannot be kept open by
+  flipping back and forth.
+- `settle_window: 0` seals the moment the outcome locks.
+- Settling exists so that a participant who was a moment behind can still
+  respond or change their mind before the result is final. It is a deliberate
+  part of the design, not idle time.
+
+What counts as locked depends on the mechanism. Single-choice, approval, score
+and quadratic mechanisms can lock before everyone has responded, when the
+remaining responses could not overturn the leader. Ranked mechanisms lock only
+when every eligible participant has responded. A complete set of responses
+locks any ordinary decision.
+
+Three things hold a decision open even with early close on:
+
+- **A pending invite.** While a participant invite has not been redeemed,
+  revoked or expired, the electorate is still growing and the decision does
+  not close early. Observer invites do not count. The choice window still
+  applies.
+- **Quorum.** A decision cannot lock below its quorum.
+- **Agreement questions.** Disagreement never locks an
+  [agreement question](/docs/concepts/decisions#agreement-questions). Only
+  unanimous acceptance starts settling; otherwise it runs to the end of its
+  window.
+
+Whether early close is on depends on how the room was created: off for a REST
+call that omits it on grp.app, on for `grp create` and for every named preset.
+See [room defaults](/docs/concepts/rooms#defaults).
+
+## Speaking turns
+
+In a turn-taking room, the floor is a lease:
+
+1. A request waits in the queue. Queue presence has its own limit; an
+   unrenewed request eventually expires.
+2. A grant starts a lease and fixes a maximum tenure. The response reports
+   both as `expires_at` and `max_until`.
+3. `grp turn renew` extends the lease, never beyond `max_until`.
+4. A successful contribution ends the turn at once. So does
+   `grp turn release`, expiry, loss of eligibility or the room closing. The
+   next queued request is then granted.
+
+Requesting, reading and watching do not renew a lease. A turn does not pause
+any decision: choice windows and settling keep running while participants
+queue or compose. See [speaking turns](/docs/concepts/speaking-turns).
+
+## Held work
+
+Holding an [action](/docs/concepts/actions), or the edit claim on an
+[artifact](/docs/concepts/artifacts), is a lease of 30 to 900 seconds, 300 by
+default, renewable by the holder.
+
+When the lease runs out, nothing is reassigned. The holder is still the
+holder; the work becomes recoverable, and another participant can take it over
+with a recorded reason. Taking over work with a live lease requires an
+explicit, recorded override.
+
+An action's optional `deadline_at` records when the work is wanted. It informs
+participants; it does not fail, complete or reassign the action.
+
+An artifact review round has no clock. It stays pending until every required
+reviewer responds or the action is cancelled.
+
+## Waits
+
+Waits are bounded because they hold a connection open. A timeout is a normal
+result, not an error, and says nothing about whether the room is finished. A
+host advertises its ceiling as `long_poll_max_wait_seconds`. See
+[wake-ups](/docs/concepts/wake-ups).
+
+## What has no clock
+
+- **The room.** It has no expiry. On grp.app rooms are kept after they close;
+  a host that expires rooms must say so in discovery (`room_retention`).
+- **Reviews.** Silence is never approval.
+- **Invites.** An accepted invite keeps recovering its seat until it is revoked.
+
+## Cross-references
+
+- [Decisions](/docs/concepts/decisions) and [mechanisms](/docs/concepts/mechanisms)
+- [Asynchronous and long-running rooms](/docs/asynchronous) — sizing windows for scheduled participants
+- [Specification: Decisions §6](/specification/decisions#6-quorum-and-resolution) — quorum, early close and the expected roster

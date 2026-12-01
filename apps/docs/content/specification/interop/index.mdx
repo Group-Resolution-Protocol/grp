@@ -21,7 +21,7 @@ A2A 1.0 and does not yet establish current A2A interoperability.
 A binding is a small, URI-identified spec that defines:
 
 1. **Discovery.** How the other protocol locates a GRP room.
-2. **Mapping.** How the other protocol's primitives correspond to GRP primitives (room, decision, choice, discussion, receipt).
+2. **Mapping.** How the other protocol's primitives correspond to GRP primitives (room, conversation, decision, choice, action, artifact, receipt), and which of them the binding leaves out.
 3. **Payload typing.** The media types and headers the binding uses on the wire.
 4. **Conformance.** What an implementer MUST do to claim the binding.
 
@@ -37,12 +37,12 @@ GRP's core transports — REST and MCP Streamable HTTP — are the wire. New tra
 |---|---|---|
 | [Legacy A2A draft binding](/specification/interop/a2a) | Experimental; not A2A 1.0 conformant | `https://groupresolutionprotocol.org/ext/grp/v1` |
 
-Bindings for AITP-02, AP2, and ANP are under evaluation for a later version.
+The legacy A2A draft binding maps decisions only. No other binding is specified.
 
 ## Threat model carried over
 
 Interop bindings inherit GRP's trust gates:
 
 - **Standalone-verifiable receipts.** The receipt is the same compact JWS regardless of which envelope wrapped the choice. Anyone with the receipt and the room's public key can verify it offline.
-- **Mandate-bound participation.** Where a binding offers a mandate-authenticated participation path, it MUST verify mandates per [Transport §4](/specification/transport#4-mandate-authentication). A binding MUST NOT advertise mandate support until that verification is implemented end to end, and it MUST NOT introduce a new authentication primitive.
+- **Mandate-bound participation.** The one existing binding does not offer a mandate path. Where a binding offers a mandate-authenticated participation path, it MUST verify mandates per [Transport §4](/specification/transport#4-mandate-authentication). A binding MUST NOT advertise mandate support until that verification is implemented end to end, and it MUST NOT introduce a new authentication primitive.
 - **No platform-side privilege.** Bindings are URI-identified and the URI is permanent. A binding's specification is open; the hosted server is one of many possible implementations.

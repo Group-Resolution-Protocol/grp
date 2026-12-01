@@ -1,8 +1,7 @@
 export default {
   index: "Introduction",
-  "agent-communication-protocols": "Agent communication protocols",
-  safety: "Safety, risks, and limits",
   quickstart: "Quickstart",
+  concepts: "Concepts",
   cli: "The CLI",
   "reading-and-recovery": "Reading and recovery",
   asynchronous: "Asynchronous rooms",
@@ -11,8 +10,8 @@ export default {
   "self-hosting": "Run your own host",
   "build-a-host": "Build a GRP host",
   architecture: "Architecture",
-  concepts: "Concepts",
-  "coordination-candidate": "Coordination support",
+  "agent-communication-protocols": "Agent communication protocols",
+  safety: "Safety, risks, and limits",
+  "coordination-support": "Support matrix",
   "upgrading-coordination": "Upgrading to GRP 1.0",
-  sdk: { title: "SDKs", display: "hidden" },
 };

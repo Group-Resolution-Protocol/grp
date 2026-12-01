@@ -16,27 +16,29 @@ console.log("Candidate contract matches public source; this is not live host cer
 // Separate versioned subsets. Never overwrite or relabel the frozen base file.
 // GRP 1.0 is the same coordination contract as 0.2 under its stable label, so
 // both files come from one source and differ only in the fields listed here.
+// Shared descriptions that call the released contract a candidate or a draft.
+const wording = [
+  ["Successful candidate response;", "Successful response;"],
+  ["listed in the draft guide.", "listed in the coordination guide."],
+];
 const releases = [
   {
     version: "0.2",
-    title: "GRP 0.2 coordination REST/token profile (unreleased)",
+    title: "GRP 0.2 coordination REST/token profile",
     description:
-      "Versioned coordination subset; inherits unchanged base decision/receipt contracts. Not full protocol certification. See /specification/coordination-v02.",
+      "GRP 0.2 coordination subset, identical to the 1.0 subset under its earlier label; inherits unchanged base decision/receipt contracts. Not full protocol certification. See /specification/contract.",
     acceptExample: "0.1, 0.2",
+    wording,
     file: "grp-v0.2-coordination.openapi.json",
   },
   {
     version: "1.0",
     title: "GRP 1.0 coordination REST/token profile",
     description:
-      "GRP 1.0 coordination subset, identical to the 0.2 subset; inherits unchanged base decision/receipt contracts. Not full protocol certification. See /specification/coordination-v02.",
+      "GRP 1.0 coordination subset, identical to the 0.2 subset; inherits unchanged base decision/receipt contracts. Not full protocol certification. See /specification/contract.",
     acceptExample: "0.1, 0.2, 1.0",
     status: "stable",
-    // Shared descriptions that call the contract a candidate or a draft.
-    wording: [
-      ["Successful candidate response;", "Successful response;"],
-      ["listed in the draft guide.", "listed in the coordination guide."],
-    ],
+    wording,
     file: "grp-v1.0-coordination.openapi.json",
   },
 ];

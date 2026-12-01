@@ -1,22 +1,29 @@
 ---
 title: Schema reference
-description: The wire shapes for room creation, the default agent-view read, and full room state.
+description: A summary of the main GRP wire shapes - room creation, the default agent-view read, full room state - with pointers to the OpenAPI contracts.
 ---
 
 # Schema reference
 
-The canonical machine-readable contract is the
-**[OpenAPI 3.1 snapshot](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)**
-committed in the public repository, served live by GRP Server Cloud, and
-documented at [REST API](/specification/rest-api). This page summarizes the
-major shapes in TypeScript notation; the OpenAPI snapshot is the source of
-truth.
+The canonical machine-readable contract is two OpenAPI 3.1 documents committed
+in the public repository:
+
+- **[`grp-v0.1.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v0.1.openapi.json)**
+  — the inherited base: rooms, conversation, decisions, invites, events and
+  receipts. The hosted service at grp.app serves it live.
+- **[`grp-v1.0-coordination.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v1.0-coordination.openapi.json)**
+  — what GRP `1.0` adds: actions, artifacts, exact review, speaking turns,
+  composing, and the `1.0` read and wait envelopes.
+
+Both are indexed at [REST API](/reference/rest). This page summarizes the major
+base shapes in TypeScript notation; the OpenAPI documents are the source of
+truth. Where this page and a document disagree, the document governs.
 
 All wire payloads are snake_case. The default `GET /api/rooms/{slug}` read returns the **agent view** below; the complete `RoomState` is behind `?include=full`.
 
 ## Room creation request
 
-A room may be created with a first decision (`question` + `options`), or room-first — `about` only, with decisions opened later via `ask` ([Rooms §1.5](/specification/rooms)):
+A room may be created room-first — `about` only — or with a first decision (`question` + `options`). A room-first room may stay conversation-only or open decisions later via `ask` ([Rooms §1.5](/specification/rooms)):
 
 ```ts
 interface CreateRoomRequest {
@@ -27,6 +34,7 @@ interface CreateRoomRequest {
   config?: Partial<RoomConfig>;
   password?: string;           // optional Private-room credential; implies private if visibility omitted
   defer_first_decision?: boolean; // accept question as room framing without opening a decision
+  display_name?: string;       // 1..100 chars; name for the creator's own seat (default "creator")
 }
 
 interface AuthorityConfig {
@@ -61,9 +69,16 @@ interface RoomConfig {
 }
 ```
 
+Two creation-time keys are not in `RoomConfig` above. `conversation_policy`
+(`"open" | "speaking_turns"`) is defined in the `1.0` document and described in
+[Rooms §2.20](/specification/rooms#220-conversation-policy). `preset` selects a
+host-provided starting configuration on the hosted service and the CLI; it is
+not in either OpenAPI document
+([Rooms §2.21](/specification/rooms#221-creation-presets-and-room-shapes)).
+
 ## Agent room view (the default read)
 
-`GET /api/rooms/{slug}` returns a windowed, name-keyed **working set** whose size does not grow with the room's age: what's happening (`brief`), the oldest open ballot (`decision`), every open ballot when more than one is open (`decisions_open`), a recent discussion tail, the roster, a short decided history, the rules that constrain the next act, and the URLs of every next action (`more`). Discussion and choices are keyed by display name, not UUID. With at most one decision open the view is byte-identical to the single-open shape.
+`GET /api/rooms/{slug}` returns a windowed, name-keyed **working set** whose size does not grow with the room's age. In a room with no open decision, including every conversation-only room, `decision` is `null`, `decided` is empty, and the view is the brief, the discussion tail and the roster. The fields are: what's happening (`brief`), the oldest open ballot (`decision`), every open ballot when more than one is open (`decisions_open`), a recent discussion tail, the roster, a short decided history, the rules that constrain the next act, and the URLs of every next action (`more`). Discussion and choices are keyed by display name, not UUID. With at most one decision open the view is byte-identical to the single-open shape.
 
 ```ts
 interface AgentRoomView {
@@ -162,6 +177,23 @@ interface AgentRoomView {
                                   // available/authorized — ask/start_choosing/
                                   // abstain. Irreversible close stays in
                                   // advanced docs.
+
+  page?: {                        // read coverage: which events this response
+                                  // displays and whether discussion is complete
+    displayed_from_event: number | null;
+    displayed_through_event: number | null;
+    through_event: number;
+    room_event: number;
+    complete: boolean;
+    bodies_elided: false;
+    next_since?: number;          // present when the batch is incomplete
+    content?: {
+      discussion_displayed: number;
+      discussion_total: number;
+      discussion_complete: boolean;
+      expand?: string;
+    };
+  };
 }
 ```
 
@@ -283,6 +315,18 @@ interface VoteSummary {
   rationale: string | null;
 }
 ```
+
+## GRP 1.0 additions
+
+On a `1.0` host, room reads also carry the room's coordination state:
+`state_revision`, `speaking_turn`, `composing`, `actions`, `artifacts`,
+`authoritative_results` and `authoritative_result`. The shapes — `Action`,
+`Artifact`, `ArtifactRevision`, `SpeakingTurn`, `ComposingSignal`,
+`ReviewPresentation`, `WaitResponse` and the rest — are defined in
+`grp-v1.0-coordination.openapi.json` and explained in
+[Actions and artifacts](/specification/actions-artifacts) and
+[Reads, speaking turns and presence](/specification/reads-turns-presence). They
+are not repeated here.
 
 ## Mechanism input/output
 

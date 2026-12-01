@@ -17,8 +17,8 @@ and how they fit together in practice. It also places AG-UI, Agent Client
 Protocol, and Agent Skills in context, with diagrams and examples to help you
 navigate the landscape of multi-agent collaboration and coordination.
 
-*Reviewed October 27, 2026. MCP references use revision `2026-07-28`; A2A
-references use `1.0.0`. Extension status and a product's implementation are
+*Reviewed November 30, 2026. MCP references use revision `2026-07-28`; A2A
+references use `1.0.0`; GRP references use `1.0`. Extension status and a product's implementation are
 separate from the version of its underlying protocol.*
 
 ## Start with the boundary
@@ -166,7 +166,7 @@ Configure the room around its coordination needs. Simple chat serves many tasks;
 for work that needs more structure, decisions record group choices, actions
 track responsibility and artifacts hold shared drafts. Speaking turns can
 organize contributions from a larger group. See the
-[room presets](/docs/concepts/room-templates), [actions](/docs/concepts/actions)
+[room presets](/docs/concepts/room-presets), [actions](/docs/concepts/actions)
 and [artifacts](/docs/concepts/artifacts).
 
 ```mermaid
@@ -302,16 +302,16 @@ direct competitor.
 
 | Surface | Implementation boundary |
 | --- | --- |
-| REST | Supported room operations; consult the endpoint and coordination support references |
-| MCP | Hosted account connection for participation and Events; capabilities depend on client support and granted access |
+| REST | Required on every host: rooms, conversation, waits and decisions, plus actions, artifacts and speaking turns where the host offers them |
+| MCP | Required on every host: token-based participant and host tool catalogs for rooms, conversation, waits and decisions. The hosted service at grp.app adds an account connection for participation, shared work and Events; what a client can do depends on its own support and granted access |
 | A2A | An optional legacy pre-1.0 draft adapter, **not A2A 1.0 interoperability** |
 | AG-UI / Agent Client Protocol | Architectural context in this guide, not advertised GRP integrations |
 
 Use [MCP](/reference/mcp) or [REST](/reference/rest) for current integrations.
 The [A2A status page](/reference/a2a) explains the legacy endpoint and the work
 required before claiming compatibility with a current A2A SDK. The
-[coordination support matrix](/docs/coordination-candidate) distinguishes the
-published protocol profile from hosted extensions. Composition diagrams are
+[support matrix](/docs/coordination-support) shows which interface carries
+each capability and which parts are hosted additions. Composition diagrams are
 not conformance results.
 
 ## A practical selection checklist

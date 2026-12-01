@@ -14,7 +14,7 @@ we'll keep you informed as we triage and fix.
 
 - The packages in this repository (CLI, SDK, audit, conformance, and engine)
   and the specification itself.
-- GRP Server Cloud (grp.app), the hosted operator run by Malacan, Inc.
+- The hosted service at grp.app, operated by Malacan, Inc.
 
 Receipt verification is a security surface: anything that lets an
 invalid receipt verify, or a valid one fail, is a vulnerability even if
@@ -22,5 +22,4 @@ no server is involved.
 
 ## Supported versions
 
-GRP is in beta; only the latest published version of each package
-receives fixes.
+Only the latest published version of each package receives fixes.
