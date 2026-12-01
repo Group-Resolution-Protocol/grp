@@ -19,7 +19,7 @@ built-in help is maintained with the code. This page covers what help text
 does not: installing, how the pieces fit, where things live on disk, and what
 to do when something misbehaves.
 
-This page describes CLI `1.0.0`. What a command can do also depends on the
+This page describes CLI `1.0.1`. What a command can do also depends on the
 host: see the [support matrix](/docs/coordination-support).
 
 ## Install
@@ -74,7 +74,7 @@ setup status. The pieces:
 `grp help` prints:
 
 ```text
-grp 1.0.0 — Group Resolution Protocol CLI
+grp 1.0.1 — Group Resolution Protocol CLI
 
 Usage: grp <command> [options]
 
@@ -92,6 +92,7 @@ Core room loop:
   read [ROOM]           catch up on shared state
   whoami [ROOM]         show your authenticated room identity
   watch [ROOM]          wait for relevant room activity
+  turn request          ask to speak in a room that uses speaking turns
 
 Start:
   grp                   show setup status or first-run setup
