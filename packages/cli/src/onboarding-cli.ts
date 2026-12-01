@@ -154,7 +154,7 @@ export function renderInitUsage(): string {
     "",
     "Modes:",
     "  grp init join-only        Skip host setup; join rooms by invite or URL",
-    "  grp init grp              Use GRP Server Cloud (grp.app) as your default host",
+    "  grp init grp              Use the hosted service at grp.app as your default host",
     "  grp init grp --login      Also sign in for durable, account-backed rooms",
     "  grp init custom --name=acme --base=https://grp.acme.internal",
     "                            Use your own or a third-party GRP host",
@@ -342,7 +342,7 @@ async function chooseKnownProvider(
     [
       {
         value: "grp",
-        label: "GRP Server Cloud",
+        label: "grp.app hosted service",
         description:
           "Hosted GRP rooms at grp.app, operated by Malacan, Inc. — for teams, collaborators, and agents.",
         aliases: ["1"],
@@ -846,7 +846,7 @@ async function runInit(
   } else if (normalized === "grp" || normalized === "grp.app" || normalized === "hosted") {
     next = setDefaultProvider(config, "grp");
     note =
-      "GRP Server Cloud (grp.app, operated by Malacan, Inc.) is your default host for creating rooms.";
+      "The hosted service at grp.app (operated by Malacan, Inc.) is your default host for creating rooms.";
   } else if (
     normalized === "custom" ||
     normalized === "self-hosted" ||
@@ -1016,9 +1016,9 @@ function formatProvider(provider: ProviderProfile | null): string {
 
 function formatProviderName(provider: ProviderProfile): string {
   if (provider.name === "grp" && provider.baseUrl.includes("staging.grp.app")) {
-    return "GRP Server Cloud (staging)";
+    return "grp.app hosted service (staging)";
   }
-  if (provider.name === "grp") return "GRP Server Cloud";
+  if (provider.name === "grp") return "grp.app hosted service";
   return provider.name;
 }
 

@@ -24,8 +24,8 @@ grp org launch ./dinner-company
 Each organization example launches ordinary Claude CLI sessions. Change the
 `runtime` blocks if you use another compatible local agent runtime.
 
-The checked-in manifests use `host: grp`, which places their rooms on GRP
-Server Cloud at `https://grp.app`. To keep room data on infrastructure you
+The checked-in manifests use `host: grp`, which places their rooms on the hosted
+service at `https://grp.app`. To keep room data on infrastructure you
 govern, register a conformant host with
 `grp host add my-company --base=https://grp.internal.example --default`, copy
 the desired manifest, and change `host: grp` to `host: my-company` (or replace

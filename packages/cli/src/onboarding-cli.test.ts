@@ -229,7 +229,7 @@ describe("GRP CLI onboarding", () => {
     expect(stdout).toContain("Sign in for durable rooms");
     expect(stdout).toContain("Continue without an account");
     expect(stdout).not.toContain("Creation mode");
-    expect(stdout).toContain("Host: GRP Server Cloud - https://grp.app");
+    expect(stdout).toContain("Host: grp.app hosted service - https://grp.app");
     expect(stdout).toContain("Account: not needed for quick rooms");
 
     const configPath = env.GRP_CONFIG;
@@ -380,7 +380,7 @@ describe("GRP CLI onboarding", () => {
     });
 
     expect(code).toBe(0);
-    expect(stdout).toContain("Host: GRP Server Cloud (staging) - https://staging.grp.app");
+    expect(stdout).toContain("Host: grp.app hosted service (staging) - https://staging.grp.app");
     expect(JSON.parse(readFileSync(env.GRP_CONFIG ?? "", "utf8"))).toMatchObject({
       defaultProvider: "grp",
       providers: { grp: { name: "grp", baseUrl: "https://staging.grp.app" } },
@@ -559,9 +559,9 @@ describe("GRP CLI onboarding", () => {
     });
 
     expect(initCode).toBe(0);
-    expect(stdout).toContain("Host: GRP Server Cloud - https://grp.app");
+    expect(stdout).toContain("Host: grp.app hosted service - https://grp.app");
     expect(stdout).toContain(
-      "GRP Server Cloud (grp.app, operated by Malacan, Inc.) is your default host for creating rooms",
+      "The hosted service at grp.app (operated by Malacan, Inc.) is your default host for creating rooms",
     );
   });
 
