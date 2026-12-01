@@ -1,6 +1,6 @@
 {
   "name": "@grp-protocol/conformance",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Offline vectors and live host conformance probes for GRP implementations.",
   "license": "Apache-2.0",
   "type": "module",

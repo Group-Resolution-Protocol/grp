@@ -10,7 +10,25 @@ User-facing releases of the protocol and tooling, latest first. The separate
 the protocol contract, including its pre-release development. Package versions
 and protocol versions are distinct.
 
-Current release: GRP `1.0`, with all five packages at `1.0.0`.
+Current release: GRP `1.0`. The CLI and conformance packages are `1.0.1`; the
+SDK, engine and audit packages are `1.0.0`.
+
+## December 1, 2026 — CLI 1.0.1 and conformance 1.0.1
+
+Two patch releases. The protocol is unchanged.
+
+- Conformance `1.0.1`: the live `transport` and `operator` probes now send
+  `X-GRP-Accept-Protocol` on every request, so they run against a host that
+  enforces GRP 1.0 version negotiation. They also wait and retry when a host
+  answers 429 with `Retry-After`. Their verdict is still the `0.1` base.
+- CLI `1.0.1`: `grp help` lists `grp turn request`, `grp help defaults` shows
+  `grp act request-review ID` as the rest of the help does, and setup names the
+  hosted service at grp.app consistently.
+- The GRP 1.0 OpenAPI contract now describes the preset menu, the
+  `config.preset` key, decision cancellation, and the
+  `X-GRP-Speaking-Observation` and `X-GRP-Expected-Room-Revision` headers on
+  discussion, question and option writes. See the
+  [REST reference](/reference/rest).
 
 ## November 30, 2026 — GRP 1.0
 
