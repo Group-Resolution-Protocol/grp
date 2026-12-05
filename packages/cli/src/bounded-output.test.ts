@@ -171,16 +171,27 @@ describe("bounded output custody", () => {
 
   it("enforces count and aggregate-byte retention without substituting content", () => {
     const f = fixture();
-    writeBoundedOutput({ ...f.options, text: "old" });
-    const old = f.replay();
-    for (let i = 0; i < MAX_DELIVERIES; i++) writeBoundedOutput({ ...f.options, text: String(i) });
-    const directory = `${f.options.configPath}.deliveries-v2`;
-    expect(readdirSync(directory)).toHaveLength(MAX_DELIVERIES);
-    expect(() => writeBoundedOutput({ ...f.options, continuation: old })).toThrow("evicted");
-    for (let i = 0; i < 3; i++) writeBoundedOutput({ ...f.options, text: "x".repeat(11_000_000) });
-    expect(
-      readdirSync(directory).reduce((n, file) => n + statSync(join(directory, file)).size, 0),
-    ).toBeLessThanOrEqual(MAX_CACHE_BYTES);
+    // Retention evicts the earliest expiry first. Step the clock between writes
+    // so the first delivery is strictly the oldest.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      writeBoundedOutput({ ...f.options, text: "old" });
+      const old = f.replay();
+      for (let i = 0; i < MAX_DELIVERIES; i++) {
+        vi.setSystemTime(Date.now() + 1);
+        writeBoundedOutput({ ...f.options, text: String(i) });
+      }
+      const directory = `${f.options.configPath}.deliveries-v2`;
+      expect(readdirSync(directory)).toHaveLength(MAX_DELIVERIES);
+      expect(() => writeBoundedOutput({ ...f.options, continuation: old })).toThrow("evicted");
+      for (let i = 0; i < 3; i++)
+        writeBoundedOutput({ ...f.options, text: "x".repeat(11_000_000) });
+      expect(
+        readdirSync(directory).reduce((n, file) => n + statSync(join(directory, file)).size, 0),
+      ).toBeLessThanOrEqual(MAX_CACHE_BYTES);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejects malformed tokens, corrupted caches and old schemas without effects", () => {
