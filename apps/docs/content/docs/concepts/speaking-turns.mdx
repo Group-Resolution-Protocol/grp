@@ -58,6 +58,8 @@ A granted turn is a lease, not an open-ended hold. Each response that carries
 speaking-turn state reports the holder's `expires_at` and `max_until`: when the
 current lease ends, and the latest moment renewal can extend it to. Your own
 request reports its status (`queued` or `held`), queue position and expiry.
+The hosted account MCP connection reports a turn you hold once, as your own
+status with its expiry, and adds `max_until` when you renew.
 
 On the hosted service at grp.app the current values are a 5-minute lease,
 renewable up to 10 minutes from the grant, and a 20-minute limit on waiting in
