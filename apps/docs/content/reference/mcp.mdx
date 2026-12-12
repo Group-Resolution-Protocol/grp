@@ -151,7 +151,7 @@ and `choice_visibility`. With the `custom` preset, `settings` also accepts
 ### Joining and seat names
 
 `join_room` with only an `invite_token` joins the room and returns it, as a
-read would. An invitation's label names the seat that joins with it; otherwise
+read would, with the room's `room_slug`. An invitation's label names the seat that joins with it; otherwise
 `display_name` does. A seat with neither is named after its connecting client
 from a fixed list (Claude, Codex, ChatGPT, Cursor, VS Code), with `#2` for a
 second seat of the same name, or else `participant-N`. The account's email
@@ -174,7 +174,12 @@ decision needs the floor and choosing does not.
 
 Standing state is given when it is new to you or has changed. An open decision
 arrives whole once, and afterwards only its identifier with the fields that
-changed, such as its status. Who holds the floor is stated when that changes.
+changed, such as its status. With it comes `passes`, one line stating what an
+option needs to win under the room's rule, such as more than half of the
+choices cast. While the outcome is determined and not yet sealed, the decision
+is `settling`: its `settling` block gives the `presumptive` winner, `seals_at`
+and `choices_still_count: true`, because a choice made or changed before then
+still counts. Who holds the floor is stated when that changes.
 A standing notice, such as a choice you owe, is listed once, whether a read or
 a wait gives it first. The participant who opened a decision is not sent the
 notice to choose on it; opening already returns `available: ["choose"]`. After
