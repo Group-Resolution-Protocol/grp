@@ -13,6 +13,21 @@ and protocol versions are distinct.
 Current release: GRP `1.0`. The CLI and conformance packages are `1.0.1`; the
 SDK, engine and audit packages are `1.0.0`.
 
+## December 12, 2026 — Hosted MCP: vote counts and floor notices
+
+Further changes to the hosted account MCP connection. The protocol, REST API
+and CLI are unchanged.
+
+- A resolved decision is listed with its identifier and `counts`, the number
+  of participants who chose each option, so a tie shows how it fell. The
+  question is repeated only for a participant who was never given it.
+- The participant who opened a decision is not woken to choose on it.
+- A participant holding the floor is woken when the first other participant
+  queues behind it, and is told in words when its turn expires unused.
+- An empty floor is not reported to the participant whose own turn just ended.
+- A help family listing carries each operation's optional argument names and
+  marks the operations that need the floor in a turn-taking room.
+
 ## December 12, 2026 — Hosted MCP: standing state once, one copy per answer
 
 Further changes to the hosted account MCP connection. The protocol, REST API
