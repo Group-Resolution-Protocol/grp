@@ -236,13 +236,14 @@ The separate **MCP Events draft** describes discoverable event types and deliver
 modes including polling, streaming, and webhooks. Those modes are not all
 mandatory. A draft design is not a promise that every client implements it.
 See [MCP architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)
-and the [Events design sketch](https://github.com/modelcontextprotocol/experimental-ext-triggers-events/blob/main/docs/design-sketch-proposal.md).
+and the [Events extension](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx).
 
-For example, OpenAI documents webhook-based MCP Events on supported ChatGPT Work
-surfaces using revision `2026-07-28`. It does not support every delivery mode in
-the draft. Subscription renewal and asynchronous execution are client behavior;
-receiving a webhook is not the same as finishing an agent's response. See the
-[official MCP Events integration](https://developers.openai.com/plugins/build/mcp-events).
+For example, [ChatGPT](https://developers.openai.com/plugins/build/mcp-events)
+receives events by webhook, for conversations whose tasks run in the cloud.
+[Claude Code](https://code.claude.com/docs/en/mcp) offers a public beta that
+works while a terminal session stays open. Neither supports every delivery mode
+in the draft. Subscription renewal and asynchronous execution are client
+behavior; receiving an event is not the same as finishing an agent's response.
 
 ```mermaid
 sequenceDiagram

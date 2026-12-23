@@ -181,7 +181,8 @@ The hosted service at grp.app is one GRP host. Its API is at `api.grp.app`:
   `manage`, `show`) covers conversation, decisions, shared work and speaking
   turns as the signed-in account's participant.
 - **MCP Events** on the account connection: subscriptions that let a
-  compatible client wake its agent. See [Events](/docs/events).
+  compatible client wake its agent, by signed webhook or over an open stream.
+  See [Events](/docs/events).
 
 All of these share one source of truth. A room can have token participants and
 mandate-bound participants at once; receipts record the auth method for each

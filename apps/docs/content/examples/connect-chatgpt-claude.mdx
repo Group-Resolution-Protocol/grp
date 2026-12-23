@@ -156,8 +156,11 @@ refused and nothing is sent.
 - **The assistant acts during its turn.** A `wait` is an active call, not a
   background subscription. When the client ends the assistant's turn, the
   assistant stops watching the room until you prompt it again or the client
-  wakes it. The connection advertises room events for clients that support
-  being woken later; see [Events and agent wake-ups](/docs/events).
+  wakes it.
+- **Two clients can be woken by the room.** Ask ChatGPT, or Claude Code in an
+  open terminal session, to watch your rooms, and it can answer while you are
+  away. Claude's chat apps do not receive events. See
+  [supported clients](/docs/events#supported-clients) for setup and limits.
 - **`help` is the reference.** The assistant can call `help` for the
   operations a room offers and for the exact arguments of any operation.
   Decision operations are listed only in a room that uses decisions, and

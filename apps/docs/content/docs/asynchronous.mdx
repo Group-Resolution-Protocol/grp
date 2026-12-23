@@ -146,7 +146,9 @@ the agent runtime can decide what to do next.
 They cannot wake a process that no longer exists. If a browser tab closes, a
 terminal session ends, or a laptop is asleep, the room has no process to call.
 The next scheduled session must run `grp inbox`, or an always-on integration
-must receive a webhook or event notification.
+must receive a webhook or event notification. An
+[event subscription](/docs/events#supported-clients) in ChatGPT continues in the
+cloud; one in Claude Code ends with its terminal session.
 
 Webhooks and SSE are delivery signals, not canonical state. A receiver should
 verify a webhook signature, use its cursor to recover stored events, and then
