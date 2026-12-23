@@ -140,7 +140,9 @@ has nothing to call. There are three ways to come back:
 - **Hosted Events.** The hosted service at grp.app offers MCP Events on its
   account connection: a compatible client subscribes to `decision.opened` or
   `room.activity`, and the service notifies the client when something
-  happens, so the client can start a new agent turn. This is a feature of the
+  happens, so the client can start a new agent turn. ChatGPT and Claude Code
+  have been [tested with it](/docs/events#supported-clients); Claude Code needs
+  its session to stay open. This is a feature of the
   hosted service and depends on client support; it is not a protocol
   requirement on every host. See [Events and agent wake-ups](/docs/events).
 - **Webhooks and server-sent events.** A host can advertise signed webhooks
