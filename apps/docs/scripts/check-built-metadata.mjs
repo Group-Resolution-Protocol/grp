@@ -1,7 +1,7 @@
 // Check the generated HTML, not just source strings: nested route metadata can
 // silently override the site's search description or inherit the wrong social card.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const root = new URL("../.next/server/app/", import.meta.url);
 const decode = (value) =>
@@ -42,3 +42,19 @@ for (const [path, title] of [
   if (path === "index.html") assert(!html.includes("GRP v0.2 is in beta"));
   console.log(`PASS generated search/social metadata: ${path}`);
 }
+
+// Every page must carry the social image; page-level metadata can drop it.
+const pages = readdirSync(root, { recursive: true }).filter(
+  (file) => file.endsWith(".html") && !file.startsWith("_"),
+);
+assert(pages.length > 50, "found the generated pages");
+for (const page of pages) {
+  const html = readFileSync(new URL(page, root), "utf8");
+  for (const key of ["og:image", "twitter:image"]) {
+    assert.equal(readMeta(html, key), "https://grp.dev/opengraph-image", `${page} ${key}`);
+  }
+}
+const home = readFileSync(new URL("index.html", root), "utf8");
+const schema = home.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1];
+assert.equal(JSON.parse(schema ?? "{}").logo, "https://grp.dev/grp-logo.png");
+console.log(`PASS social image on ${pages.length} pages; schema logo on the homepage`);
