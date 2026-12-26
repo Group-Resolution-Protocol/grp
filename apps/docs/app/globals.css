@@ -11,16 +11,16 @@
 }
 
 .grp-logo-mark {
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 5px;
+  width: 1.5rem;
+  height: 1.5rem;
   display: block;
+  flex: none;
 }
 
 .grp-logo-text {
   font-size: 0.875rem;
-  font-weight: 650;
-  letter-spacing: 0;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -71,6 +71,22 @@
 .grp-theme-switch-button:focus-visible {
   outline: 2px solid color-mix(in oklab, currentColor 30%, transparent);
   outline-offset: 2px;
+}
+
+/* Keep the full name and the theme switch side by side on narrow phones. */
+@media (max-width: 26rem) {
+  .grp-logo {
+    gap: 0.4rem;
+  }
+
+  .grp-logo-text {
+    font-size: 0.75rem;
+  }
+
+  .grp-theme-switch-button {
+    min-width: 2.5rem;
+    padding-inline: 0.4rem;
+  }
 }
 
 .homepage-comparison table {

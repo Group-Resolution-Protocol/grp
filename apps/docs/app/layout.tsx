@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { Footer, Layout, Navbar } from "nextra-theme-docs";
 import { Head } from "nextra/components";
 import { getPageMap } from "nextra/page-map";
+import { GrpMark } from "../components/grp-mark";
 import { ThemeModeSwitch } from "../components/theme-mode-switch";
 import { siteDescription, siteTitle } from "./site-metadata";
 import "nextra-theme-docs/style.css";
@@ -37,8 +38,7 @@ const navbar = (
   <Navbar
     logo={
       <span className="grp-logo" aria-label="Group Resolution Protocol">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img alt="" className="grp-logo-mark" src="/grp-logo.svg?v=6f499e8b" />
+        <GrpMark className="grp-logo-mark" />
         <span className="grp-logo-text">Group Resolution Protocol</span>
       </span>
     }
