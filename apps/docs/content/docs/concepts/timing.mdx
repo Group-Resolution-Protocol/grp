@@ -40,7 +40,9 @@ host may differ, so read them from the room rather than assuming them.
 | `grp watch --timeout` | 110 s | `0` waits indefinitely | CLI | The command prints a one-line notice, delivers no read and exits with status 0 |
 
 The three speaking-turn values are the current settings on grp.app and may
-change; each response that carries turn state reports the actual expiry times.
+change; each response that carries turn state reports the actual limits. Ordinary
+hosted account MCP answers give them as seconds left; other responses give expiry
+times. See the [MCP reference](/reference/mcp).
 
 ## Decisions
 
