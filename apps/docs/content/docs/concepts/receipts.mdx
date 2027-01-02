@@ -15,19 +15,16 @@ Receipts exist for two things: **decisions** and **closing a room**. A room
 that only ever held a conversation produces one receipt, when it is closed.
 
 Conversation, [actions](/docs/concepts/actions) and
-[artifact](/docs/concepts/artifacts) reviews are recorded in the room but are
-not individually receipted. Actions have status and completion records;
-artifacts have immutable revisions and review records. An exact artifact
-review does not emit a receipt. If an action's completion uses a decision,
-that decision's ordinary receipt records the acceptance, not proof that
-anything was done outside the room. A conclusion receipt does not sign
-artifact content or reviews.
+[artifact](/docs/concepts/artifacts) reviews are recorded in the room but have no
+receipts of their own, and a conclusion receipt does not sign them. If a decision
+approves an action's result, that decision's receipt records the approval. It
+does not prove that anything was done outside the room.
 
 A decision is final when its receipt exists.
 
 ## Shape
 
-A receipt is a compact JWS on the wire — three base64url-encoded segments separated by dots:
+A receipt has three base64url-encoded parts separated by dots:
 
 ```
 <base64url(header)>.<base64url(payload)>.<base64url(signature)>
@@ -66,16 +63,15 @@ Payload (decoded):
     },
     "deliberation_message_count": 6,
     "votes": [
-      // Full choice attribution. `mandate_ref` and `signature` are null for
-      // token-cast choices (the URL-room baseline); rooms configured
-      // choice_visibility: "never" omit per-choice rows entirely.
+      // `mandate_ref` is null for a choice made without a mandate.
+      // Rooms with choice_visibility: "never" omit these rows.
       { "agent_id": "did:web:1a.coop", "choice": "approve", "weight": 1,
         "cast_at": "2026-05-04T15:12:09.000Z", "mandate_ref": "urn:uuid:...", "signature": null },
       { "agent_id": "participant:8f2c...", "choice": "approve", "weight": 1,
         "cast_at": "2026-05-04T15:14:41.000Z", "mandate_ref": null, "signature": null }
       // ...
     ],
-    "overrides": [], // reserved — currently always empty
+    "overrides": [], // on a cancellation: who cancelled, when and why
     "outcome": {
       "status": "completed", // completed | rejected | tied | no_quorum | canceled
       "winning_option": "approve",
@@ -88,16 +84,13 @@ Payload (decoded):
 }
 ```
 
-A room's **conclusion receipt** (emitted by the close act) uses the same shape
-with `decision_kind: "conclusion"`, empty `votes`/`tallies`, plus
-`closing_statement` — its only conclusion-specific free text — and
-`concluded_by`. Decision receipts separately sign their question, context, and
-options. The conclusion receipt's `prev_hash` points at the room's most recently
-sealed decision receipt, terminating the chain. In a room that never resolved a
-decision, the conclusion receipt has no predecessor and its `prev_hash` is
-null.
+The **conclusion receipt**, signed when the room closes, has the same shape with
+`decision_kind: "conclusion"` and no votes or tallies. It adds
+`closing_statement` and `concluded_by`. Its `prev_hash` points at the room's last
+decision receipt, or is null if the room never resolved a decision.
 
-The payload is **JCS-canonicalized** (RFC 8785) before base64url-encoding — that makes the bytes deterministic across implementations, which is what makes the hash chain stable.
+The payload is **JCS-canonicalized** (RFC 8785) before base64url-encoding, so
+every implementation produces the same bytes and the hash chain stays stable.
 
 ## What standalone-verifiable means
 
@@ -106,18 +99,17 @@ To verify a receipt, you need:
 1. **The receipt itself** (the compact JWS string)
 2. **The room's JWKS** (resolvable from the room's `.well-known/grp.json`)
 
-That's it for checking the signature and exact bytes. You don't need to call
-the room, and you can verify offline if you already have the relevant public
-key. That check proves the record is exactly what the host signed.
+With the public key saved, you can verify offline, without calling the room. The
+check proves the record is exactly what the host signed.
 
-Semantic replay is a separate check: when the receipt exposes ballots, a
-verifier can feed those ballots and the signed parameters into the matching
-mechanism and compare the result with the signed outcome. The CLI verifies
-signatures and the chain on every `grp outcome` read and also replays
-agreement-question receipts. The open-source engine exposes the functions
-behind all eight mechanisms for broader replay. A `choice_visibility: "never"`
-receipt deliberately omits individual ballots, so its tally cannot be replayed
-from the receipt alone.
+You can also check the result itself. When the receipt includes the individual
+choices, run them and the signed parameters through the matching mechanism and
+compare the outcome. The open-source engine has functions for all eight
+mechanisms. A receipt from a `choice_visibility: "never"` room leaves the
+individual choices out, so its tally can't be replayed.
+
+The CLI verifies signatures and the chain on every `grp outcome`, and replays the
+result of agreement questions.
 
 The signature is Ed25519 over `<base64url(header)>.<base64url(payload)>` (standard JWS signing input per RFC 7515). The verifier finds the right key in the JWKS by matching the `kid` header.
 
@@ -129,23 +121,19 @@ Every room maintains a hash chain of its receipts. Each receipt's `grp.prev_hash
 - **Receipt reordering** — the prev-hash sequence is locked in.
 - **Receipt forgery** — a forged receipt with a wrong prev-hash breaks the chain.
 
-The room publishes its current chain head; verifiers can fetch it to check that any receipt they hold is in the canonical chain.
-
 ## Failure and cancellation receipts
 
 A decision that ends without a winner is still receipted. `outcome.status`
 records how it ended: `rejected` or `tied` when the mechanism found no winner,
 `no_quorum` when too few responded, and `canceled` when an authorized member
 [cancelled the question](/docs/concepts/decisions#cancelling-a-decision). A
-cancellation receipt carries the required reason. The decision is on record as
-having ended, and the receipt is the proof.
+cancellation receipt carries the required reason.
 
 ## External anchoring
 
 The specification recommends that a host publish a daily Merkle root of its
-receipts to a public audit log. The hosted service at grp.app does not yet
-advertise an `audit_log` in discovery, so external anchoring is not something
-to rely on there. Receipts are fully verifiable without it.
+receipts to a public audit log, listed as `audit_log` in discovery. grp.app does
+not publish one. Its receipts can be verified without it.
 
 ## Cross-references
 

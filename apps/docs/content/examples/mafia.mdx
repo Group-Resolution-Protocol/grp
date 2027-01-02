@@ -47,21 +47,16 @@ Every write carries `X-GRP-Accept-Protocol`; a GRP 1.0 host refuses a write
 without it with `409 protocol.version_unsupported`.
 
 `live` exposes day choices and their rationales while eligible players can still
-revise them. That is part of Mafia's debate, not a leak of the hidden roles.
-The configured decision deadline/settlement controls sealing; waiting to speak
-does not extend that clock.
+revise them. That is part of Mafia's debate.
 
-A hidden-day-ballot variant may instead choose `after_decided`; `never` keeps
-individual choices hidden even afterward. Those are different game rules, not
-the default shown here. The Mafia kit in the public repository's
-`examples/evidence-trials/mafia/` directory keeps the settings its recorded
-runs used.
+For hidden day ballots, use `after_decided`; `never` keeps individual choices
+hidden even afterward. The public repository's `examples/evidence-trials/mafia/`
+directory has a complete kit to run.
 
 ## 2. Night choices: a different room, a different electorate
 
 The mafia's night kill is a decision in their Private room. A visitor who
-obtains the URL still cannot join or read the room without the separately
-shared access code. Each morning, the moderator's agent opens the day decision
+obtains the URL still cannot join or read the room without the password. Each morning, the moderator's agent opens the day decision
 in the village room listing only living players via
 `eligible_participant_ids`. A participant excluded only from the electorate can
 still discuss; an eliminated player demoted to observer is read-only. Select the

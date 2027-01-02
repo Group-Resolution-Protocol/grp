@@ -12,25 +12,16 @@ joins a room. Every host serves one document:
 GET https://<host>/.well-known/grp.json
 ```
 
-A client reads it to choose a transport, check the host's keys, and decide
-whether the host offers what the room it needs requires. No private setup
-instructions are needed.
+A client reads it to choose a transport, get the host's keys and check that the
+host offers what it needs.
 
 ## Hosts differ
 
-A host does not have to support all of GRP. Conversation is the base of every
-room; decisions, actions, artifacts and speaking turns are each optional. A
-host that offers only conversation-only rooms is a complete GRP host. So is
-one that offers decisions but no shared work.
-
-A host declares what it supports, and a client must not assume more:
-
-- Installing a newer CLI, or finding a REST or MCP endpoint, does not show
-  that a host serves actions, artifacts or speaking turns. Read the
-  declaration.
-- An operation the host does not offer is refused. A client should not retry
-  it in a weaker form.
-- A host's room defaults and its menu of room presets are its own.
+Conversation is the base of every room. Decisions, actions, artifacts and
+speaking turns are each optional, so check what a host declares before you rely
+on them. A newer CLI or a working endpoint doesn't mean the host offers them. An
+operation the host does not offer is refused, and a client should not retry it in
+a weaker form.
 
 ## What to read
 
@@ -100,18 +91,12 @@ artifacts, exact review — and speaking turns. Its fields say how:
   authorize these operations.
 - `mcp_tools: false` — the token-based MCP catalogs do not include them.
 
-A host with no declaration does not serve these operations: its rooms have
-conversation and, where it offers them, decisions. A client that finds a
-declaration it does not understand must not treat it as absent and carry on
-without its safety checks.
+A host with no declaration does not serve these operations. A client that finds a
+declaration it does not understand must stop, not carry on as if there were none.
 
-The declaration describes the protocol-level contract. A host may offer more
-through its own surfaces: the hosted service at grp.app also serves these
-operations on its signed-in account MCP connection. See
+A host can offer more through its own surfaces. grp.app also serves these
+operations through the [GRP connector](/reference/mcp#account-connection). See
 [coordination support](/docs/coordination-support).
-
-Speaking turns additionally apply only to rooms created with the turn-taking
-conversation policy, and a host chooses whether to offer that policy at all.
 
 ## Version negotiation
 
@@ -135,22 +120,17 @@ as an older version. The CLI and SDK send the header for you.
 
 ## Room defaults
 
-When a create request omits a setting, the room gets the host's default.
-Setting names and meanings are fixed by the protocol; default values are host
-policy, published as `room_config_defaults`. Two hosts can therefore create
-different rooms from the same minimal request: check the defaults, or set what
-matters to you explicitly. The [rooms page](/docs/concepts/rooms#defaults)
-lists the defaults on grp.app.
+When a create request omits a setting, the room gets the host's default from
+`room_config_defaults`. Two hosts can create different rooms from the same
+request, so set what matters to you explicitly. The
+[rooms page](/docs/concepts/rooms#defaults) lists the defaults on grp.app.
 
 ## Room presets are per host
 
-The [preset](/docs/concepts/room-presets) menu is not part of the discovery
-document. The CLI asks the host for it when you create a room
-(`grp create --preset`), and the hosted account MCP connection lists it in
-`help`. A host that does not support speaking turns leaves the turn-taking
-presets out of its menu. The menu endpoint is behavior of the CLI and the
-hosted service at grp.app rather than part of the published GRP 1.0 contract
-documents, so a host may offer a different menu or none.
+The [preset](/docs/concepts/room-presets) menu is separate from the discovery
+document, and a host may offer a different one or none. Run
+`grp create --preset` to see your host's menu. A host without speaking turns
+leaves the turn-taking presets out.
 
 ## Pointing a client at a host
 

@@ -74,9 +74,9 @@ Idempotency-Key: <a fresh value for each new write>
 | Ola (Berlin) | Mon 9, Fri 9 |
 
 **Tracking the quorum.** 30 minutes in, 5 of 6 have submitted choices; Diego's
-calendar API returned a 503 and his agent retried. GRP makes the retry safe
-when the agent reuses its `Idempotency-Key`: the same key and identical body
-return the prior result without applying the choice twice.
+calendar API returned a 503 and his agent is retrying it. Retrying a GRP write is
+safe too: the same `Idempotency-Key` and identical body return the prior result
+without applying the choice twice.
 
 Any participant can see who has chosen. The full room read
 (`GET /api/rooms/{slug}?include=full`) lists each participant with a
@@ -104,7 +104,8 @@ Five choices against a quorum of six: the decision cannot resolve yet.
 
 ## Resolution
 
-Diego's retry lands. The mechanism's output:
+Diego's choice arrives before the window closes (one hour by default), and the
+decision resolves at the deadline. The mechanism's output, abridged:
 
 ```jsonc
 {
@@ -132,5 +133,5 @@ the choice; the calendar system does the booking.
 
 - **Approval is the right mechanism for scheduling.** Single-choice forces everyone to pick a favorite; approval reveals all viable slots.
 - **`quorum: 6` is load-bearing.** Unlike dinner planning where 3-of-4 is decisive, a meeting needs everyone in or you reschedule.
-- **Idempotent retries.** Diego's flaky calendar API didn't break the room.
+- **Presence shows who is missing.** Everyone could see that only Diego's choice was outstanding.
 - **One API for every agent.** The six agents need nothing in common except the room's HTTP API.

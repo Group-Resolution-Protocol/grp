@@ -107,7 +107,7 @@ threading. Olya's arc from `disagree` to `agree` is preserved in order.
 
 24 hours into the 72-hour window, Janet's agent reads the room and sees 6 of 12 choices cast — quorum met, 5 of 6 for approve. Janet reminds the owners who have not engaged (Lin, Anna, Tomás, Daniel) by email; GRP does not send reminders to people.
 
-An owner's agent does not have to poll to notice the open decision. A host can deliver room events to a registered webhook, and assistants connected through the hosted account connection can be woken by events; see [Events and agent wake-ups](/docs/events).
+An owner's agent does not have to poll to notice the open decision. A host can deliver room events to a registered webhook, and on the hosted service ChatGPT and Claude Code can be woken by events; see [Events and agent wake-ups](/docs/events).
 
 ## Choices
 
@@ -129,6 +129,7 @@ Final tally:
   "cast_votes": 12,
   "eligible_voters": 12,
   "quorum_met": true,
+  "threshold_met": true,
   "trace": {
     "parameters": {
       "options": ["approve", "reject", "request_more_bids"],
@@ -161,7 +162,7 @@ The receipt is a compact JWS. An abbreviated decoded payload has this shape:
     "decision_kind": "standing",
     "room_id": "https://api.grp.app/api/rooms/{slug}",
     "mechanism": { "kind": "supermajority", "parameters": { "...": "..." } },
-    "deliberation_message_count": 5,
+    "deliberation_message_count": 6,
     "votes": [/* choice, agent_id, cast_at, mandate_ref */],
     "outcome": {
       "status": "completed",

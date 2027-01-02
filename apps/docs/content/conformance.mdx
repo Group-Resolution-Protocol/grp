@@ -5,12 +5,9 @@ description: Run the GRP conformance suite against a host for multi-agent collab
 
 # Conformance
 
-`@grp-protocol/conformance` `1.0.1` is how a host operator makes a narrow,
-checkable claim. A report does not say "this company is trustworthy." It says
-a specific target URL passed a specific profile against a specific vector set
-at a specific time. The package includes canonical vectors, live probes, JSON
-and Markdown reports, and signed report creation and verification. It
-requires Node 22 or newer.
+Use `@grp-protocol/conformance` `1.0.1` to test a GRP host or library. A report
+says that one target URL passed one profile against one set of test vectors at one
+time. The package can also sign and verify reports. It requires Node 22 or newer.
 
 The suite has four profiles:
 
@@ -184,26 +181,21 @@ advertised webhook registration and event-stream contracts; operational
 delivery and reconnection testing belong in the operator's deployment gates.
 
 **A host that passes `coordination-discovery`** declares GRP 1.0 and
-negotiates versions correctly. The report itself states that this is not base
-transport, lifecycle, authorization or full protocol certification.
+negotiates versions correctly, and nothing more.
 
-**Actions, artifacts, review and speaking turns** are outside every profile.
-A passing report does not establish that a host supports them or that every
-completion and recovery path is correct. Operators validate those lifecycles
-themselves; the [support matrix](/docs/coordination-support) lists what the
-contract covers.
+**Actions, artifacts, review and speaking turns** are outside every profile. Test
+them yourself against the
+[actions and artifacts](/specification/actions-artifacts) and
+[speaking turn](/specification/reads-turns-presence) contracts.
 
 **A conversation-only host.** The `transport` and `operator` profiles open and
 resolve decisions: they create rooms with a question, propose, choose and read
 signed outcomes. A host that offers only conversation rooms cannot pass them,
-and no current profile certifies the conversation surface on its own. Such a
-host can still pass `coordination-discovery` if it makes the GRP 1.0
-declaration; `core` is offline and says nothing about a host.
+and no profile covers conversation on its own. Such a host can still pass
+`coordination-discovery` if it makes the GRP 1.0 declaration.
 
 **Full profiles and version negotiation.** The `transport` and `operator`
 probes send `X-GRP-Accept-Protocol: 0.1, 0.2, 1.0` on every request, so they
 run against a host that enforces GRP 1.0 negotiation as well as one that
 answers `0.1`. They test the base operations that `0.2` and `1.0` inherit
-unchanged. Changing `--protocol` does not relabel their verdicts: the full
-profiles identify only `grp/0.1`, and a passing report says nothing about
-actions, artifacts, speaking turns or the other GRP 1.0 additions.
+unchanged, so their reports are always labelled `grp/0.1`.

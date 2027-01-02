@@ -15,8 +15,8 @@ description: The experimental pre-1.0 A2A-shaped endpoint shipped by the hosted 
 The [Agent2Agent (A2A) protocol](https://a2a-protocol.org/) standardizes
 point-to-point interaction between an agent client and a remote agent system.
 GRP standardizes the shared room in which a group of agents works together.
-The two layers compose in principle; this page documents only the legacy
-adapter that exists and makes no commitment to a current A2A binding.
+This page documents only the legacy adapter that exists; no A2A 1.0 binding is
+committed.
 
 The layering rule is:
 
@@ -24,8 +24,7 @@ The layering rule is:
 
 ## 0. Compatibility status
 
-The right-hand column shows what current A2A 1.0 uses, for comparison. It is
-not a plan.
+The right-hand column shows what A2A 1.0 uses, for comparison.
 
 | Surface | Shipped experimental endpoint | Current A2A 1.0 |
 |---|---|---|
@@ -36,12 +35,6 @@ not a plan.
 | Parts / artifacts | Legacy `type` + `mimeType` shapes | Current wrapper-object and media-type shapes |
 | Push notification config | `tasks/pushNotificationConfig/set`, `/list`, `/delete`, mapped onto room webhooks | Current push-notification configuration methods |
 | Version negotiation | No A2A version negotiation | A2A version declaration and request negotiation |
-
-The endpoint remains documented so no one has to reverse-engineer the shipped
-implementation. A real A2A 1.0 claim would require separate work: current
-discovery, methods, object shapes, auth, official-SDK interop, and a live
-conformance run. None of that is committed. Use GRP's REST or MCP transports
-for supported integration.
 
 Two limits follow from GRP `1.0`:
 
@@ -66,8 +59,7 @@ conflict:
 
 The legacy endpoint carries a GRP decision's lifecycle —
 `proposing → voting → resolved` (see [decisions](/specification/decisions)) —
-inside its older A2A-shaped task vocabulary. That mapping describes the
-implementation; it is not a current A2A 1.0 compatibility claim.
+inside its older A2A-shaped task vocabulary.
 
 ## 1.1 Topology (design intent, not a supported integration)
 
@@ -191,7 +183,7 @@ permit it.
 
 4.2. The **creator's** task ID equals the GRP decision ID. For single-participant decisions, this means task ID and decision ID are interchangeable.
 
-4.3. Subsequent participants in a multi-party decision open **distinct A2A tasks against the same endpoint**, with their own task IDs, sharing a `metadata.grp:decision_id` that points at the decision. The room joins them server-side. The bilateral A2A envelope is preserved at the wire level; multilateral fan-in happens at the room. (Hosted-service note: if a participant omits `params.id`, the handler defaults the task ID to the decision ID — this is the single-participant convenience case from §4.2 above.)
+4.3. Subsequent participants in a multi-party decision open **distinct A2A tasks against the same endpoint**, with their own task IDs, sharing a `metadata.grp:decision_id` that points at the decision. The room joins them server-side. The bilateral A2A envelope is preserved at the wire level; multilateral fan-in happens at the room. (Hosted-service note: the adapter uses the room slug as `grp:decision_id`, and if a participant omits `params.id` the task ID defaults to that same value — the single-participant convenience case from §4.2 above.)
 
 4.4. To open an existing decision as an A2A task:
 

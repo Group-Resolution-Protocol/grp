@@ -10,7 +10,7 @@ This section is **normative**.
 Decisions are optional. A room may run entirely on conversation and tracked
 work and never open one ([Rooms §1.6](/specification/rooms)), and a host may
 offer only such rooms. This section applies to a room that permits decisions
-and to a host that offers them; it does not change for them.
+and to a host that offers them.
 
 ## 0. Authority vs participation
 
@@ -44,7 +44,7 @@ The **room** carries its own status: `open` (no active decision), the active dec
 
 1.5. **Receipts chain in seal order.** Each decision receipt's `prev_hash` points at the room's most recently sealed receipt at the moment this decision **resolves** — the chain is ordered by resolution, not by opening, and is always linear and well-formed regardless of how many decisions were open. (With `max_open_decisions: 1`, seal order and open order coincide, so this is observationally identical to chaining at open.)
 
-1.6. **The decision selector.** Decision-scoped acts (`choose`, `abstain`, `discuss`, `propose`) MAY carry an optional `decision` — the room-local decision number (the `seq` shown in reads and events), mirroring the option-number convention. An omitted selector targets the room's active decision, exactly as before. A selector naming no decision in the room MUST be rejected with HTTP 404 and code `decision.not_found`, with an error listing the open decisions by number and question; a selector naming a resolved decision follows §3.6.
+1.6. **The decision selector.** Decision-scoped acts (`choose`, `abstain`, `discuss`, `propose`) MAY carry an optional `decision` — the room-local decision number (the `seq` shown in reads and events), mirroring the option-number convention. An omitted selector targets the room's active decision, or the oldest open one when several are open (§1.4). A selector naming no decision in the room MUST be rejected with HTTP 404 and code `decision.not_found`, with an error listing the open decisions by number and question; a selector naming a resolved decision follows §3.6.
 
 ## 2. The slate phase (proposing)
 
@@ -185,7 +185,7 @@ Cancellation does not edit a question. A corrected question is opened as a new d
 
 9.2. Disagreement never ends an agreement decision early. Under `early_close`, a split or partial ballot state is not a determination — the decision stays open for further proposals, discussion, and choice revisions. The only two terminations are unanimous acceptance (which starts the room's normal settle window) and voting-window expiry, which resolves as an ordinary undetermined outcome under §8 (an honest no-agreement, with the standard signed receipt). Formal abstention is unavailable because agreement semantics require an acceptance from every eligible participant.
 
-9.3. Agreement decisions require a single-choice majority mechanism (`simple_majority` or `supermajority`); hosts MUST reject `agreement: true` on decisions in rooms configured with plurality, approval, ranked, score, or quadratic mechanisms. Receipt shape, chaining, revision-until-locked, and all other decision semantics are unchanged; a decision without the flag behaves exactly as before.
+9.3. Agreement decisions require a single-choice majority mechanism (`simple_majority` or `supermajority`); hosts MUST reject `agreement: true` on decisions in rooms configured with plurality, approval, ranked, score, or quadratic mechanisms. Receipt shape, chaining, revision-until-locked, and all other decision semantics are the same as for any other decision.
 
 9.4. Engagement: an open agreement decision does not, by itself, make the caller's missing ballot actionable for a `for=my_choice` wait (`GET …/next-action`, MCP `wait`). It becomes actionable only when every other eligible voter has accepted one identical option — a complete offer awaiting only the caller. Activity notifications (proposals, discussion, others' acceptances) are unaffected.
 

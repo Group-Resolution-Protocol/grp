@@ -180,9 +180,9 @@ participants see it as the `speaking_turn` projection on room reads.
 
 A **preset** is a named starting configuration a host offers at room creation.
 Presets are a host-provided menu: they are how a host presents the room shapes
-it supports, and a host MAY offer any subset. Presets are behavior of the `grp`
-CLI and of the hosted service at grp.app; they are not part of the published
-`1.0` OpenAPI documents, and a host is not required to implement them.
+it supports, and a host MAY offer any subset. The `1.0` OpenAPI document
+describes the preset menu and the `config.preset` key. A host is not required to
+implement them; the hosted service at grp.app does, and the `grp` CLI uses them.
 
 The hosted service offers these presets:
 
@@ -346,6 +346,6 @@ continue to read the final record under the room's visibility rules.
 }
 ```
 
-Implementations that do not support recurrence MUST NOT silently accept-and-ignore a `recurrence` config; they SHOULD reject room creation with `recurrence` set, returning HTTP 400. (The hosted service does not implement recurrence.)
+Implementations that do not support recurrence MUST NOT silently accept-and-ignore a `recurrence` config; they SHOULD reject room creation with `recurrence` set, returning HTTP 400.
 
-8.2. Auto-archival of ephemeral rooms (archive after `resolved_at` plus a grace period, with `GET /api/rooms/{slug}/outcome` surviving archival) is specified as a future profile and not implemented by the hosted service. A host advertises its retention policy as `room_retention` in discovery ([Discovery §2.15](/specification/discovery#2-document-shape)). The hosted service's default is `{ "policy": "keep_everything" }`: anonymous and principal-owned rooms have no automatic expiry. Resolved and concluded rooms remain readable per their visibility rules. A host that applies an anonymous-room TTL MUST advertise `expire_anonymous` plus the day count in discovery.
+8.2. Auto-archival of ephemeral rooms (archive after `resolved_at` plus a grace period, with `GET /api/rooms/{slug}/outcome` surviving archival) is specified as a future profile. A host advertises its retention policy as `room_retention` in discovery ([Discovery §2.15](/specification/discovery#2-document-shape)). The hosted service's default is `{ "policy": "keep_everything" }`: anonymous and principal-owned rooms have no automatic expiry. Resolved and concluded rooms remain readable per their visibility rules. A host that applies an anonymous-room TTL MUST advertise `expire_anonymous` plus the day count in discovery.

@@ -5,21 +5,14 @@ description: How the grp CLI pages room reads, tracks your read position, and re
 
 # Reading and recovery
 
-This page describes the `grp` CLI `1.0.0`. REST and MCP clients carry their own
-cursor: see the [REST reference](/reference/rest), and the
-[MCP reference](/reference/mcp) for the hosted account connection's `read` and
-`wait` operations.
+This page describes the `grp` CLI. For other clients, see
+[REST](/reference/rest#rooms-and-conversation) and the
+[GRP connector](/reference/mcp), which has its own `read_room` and
+`wait_for_activity` tools.
 
-There are three different questions: what the host fetched, which of those bytes
-the CLI delivered, and where your saved read position is. A page finishing
-does not necessarily mean you have reached the room's latest state.
-
-The host's default read is a working-set snapshot, not a full transcript. Its
-event cursor can be current while `page.content.discussion_complete` is false.
-A delta read (`since`) instead scans a bounded event batch. Even when it displays
-no rows, filtered events can advance the cursor: follow `page.next_since` when
-`page.complete` is false. Host scan coverage is separate from the CLI's pinned
-output pages and from your acknowledgment. Full host reads ignore `since`.
+The CLI fetches the room from the host in batches, prints each batch in pages, and
+keeps a saved read position. Finishing a page does not always mean you have
+reached the room's latest state.
 
 ## Read one manageable page at a time
 
@@ -38,17 +31,14 @@ selector, change `--max-chars`, or combine it with `--full` or an acknowledgment
 For example, after an exact artifact read, the returned continuation already
 identifies those exact bytes; adding `--revision-id` again is rejected.
 
-Pinned pages do not fetch new state. If a page expires or is unavailable, start
-a new read; the CLI will not silently replace it with different content. A
-complete event prefix may be acknowledgeable while later events or the pinned
-working state remain undelivered. Follow the separate completion and fresh-fetch
-indicators instead of treating a printed page count as a current-state guarantee.
+Continuing does not fetch new state. If a page has expired, start a new read. The
+output says when a delivery is complete and when a fresh read is needed.
 
 ## Your read position
 
-Delivery alone never moves your saved read position: until it moves, ordinary
-reads repeat from it. It moves onto the last complete batch delivered to you
-when you next do one of these:
+Running `grp read` does not move your read position, so running it again shows
+the same messages. Your position moves past the last complete batch you were
+shown when you next do one of these:
 
 - run `grp watch`, which waits for what comes after that batch;
 - request the floor in a turn-taking room; or
@@ -67,9 +57,8 @@ that moves past it explicitly:
 grp read --ack-through=N
 ```
 
-`N` is the actual event position returned by that delivery, not a guessed large
-number. The next read then fetches the next host batch. Focused artifact reads
-and excerpts do not certify that you caught up with the room.
+Use the command as printed; don't guess `N`. The next read then fetches the next
+batch. Reading one artifact does not move your position.
 
 ## Wakes, joins and refusals deliver the room
 
@@ -82,15 +71,10 @@ same way. The CLI shows your own accepted posts by reference
 
 A contribution refused because the room changed, or because the room has not
 been read, prints what you missed. Nothing is retried or sent again:
-reconsider, then retry yourself. A quiet timeout prints no read. Script filters
-(`--until`, `--jsonl`, `--action`, `--artifact`, `--decision`) remain pointers
-and do not move your position. `grp watch --turn` waits on your own speaking
+reconsider, then retry yourself. A quiet timeout prints no read. With
+`--until`, `--jsonl`, `--action`, `--artifact` or `--decision`, `grp watch` prints
+a short notice instead of the room, and your position stays where it was. `grp watch --turn` waits on your own speaking
 request; a grant delivers the room read, as above.
-
-At the REST level, `since_seq` means
-a decision sequence for decision waits and an event sequence for activity waits.
-Room-conclusion wakes are opt-in (`stop_on_conclusion=1`); a timeout by itself
-does not mean the room is complete.
 
 Inspect local progress without fetching or changing it:
 
@@ -108,23 +92,18 @@ tool-output window. For example, with real artifact and revision IDs:
 grp artifact read ARTIFACT_ID --revision-id=REVISION_ID --json > artifact.json
 ```
 
-This saves the structured response, not a naked document file. Check the command's
-exit status before interpreting it; inspect its revision/content/hash fields and
-retain the exact content rather than reconstructing it from rendered fragments.
-Do not infer byte identity from headings, word count or a caption. `--full` text
-also contains presentation framing; it is not a raw-file export command.
+This saves the structured response, not a bare document file. Check the exit
+status, then take the document from its content field. `--full` text includes
+labels and framing, so don't use it to export a file.
 
-For bounded structured presentation, use `--json --max-chars=N`. Its schema is
-`grp.output-page.v1`: rendered text, source identity/capture time, delivery
-progress, replay/next argument arrays and room-event coverage. This differs from
-bare room JSON (`_cli.schema=grp.read.v1`). Invoke returned argument arrays as
-arguments, not evaluated shell source. `ack_argv` and `fresh_fetch_argv` describe
-different operations; neither implies the caller has understood the content.
+For structured output in pages, use `--json --max-chars=N`. Its schema is
+`grp.output-page.v1`: rendered text, delivery progress, and argument arrays for
+the next page (and for replaying, acknowledging or fetching again). Bare room
+JSON has a different schema, `grp.read.v1`. Pass the argument arrays as
+arguments; don't evaluate them as shell source.
 
-Piping through `head`, `tail`, `sed` or `grep` can discard content or errors even
-when the CLI delivered a complete page. A shell pipeline's final exit status may
-also hide a failed earlier command. Bounded delivery limits the size of output;
-it cannot prove the caller retained or understood it.
+Don't pipe reads through `head`, `tail`, `sed` or `grep`. They can drop messages
+or errors, and the pipeline's exit status can hide a failed command.
 
 ## Stale writes and review recovery
 
@@ -136,15 +115,13 @@ yourself. If the delivered read has more pages, finish them with the printed
 continuation before retrying. The CLI never replays the change for you and
 never moves a review to a newer revision.
 
-Conversation observations and strict work observations are distinct. A successful
-discussion post does not certify unseen action or artifact changes. In a
-turn-enabled room, a complete read is additionally required during the current
-grant. Complete the relevant recovery, reconsider the contribution against the
-current state, and retry only the operation you still intend.
+Messages and work are checked separately: you may be able to post while an action
+or artifact change still needs a fresh read. In a turn-taking room, you also need
+a complete read made during your turn.
 
-An exact review targets immutable bytes. If the round ended, inspect its history
-and available transitions; a late note is commentary, not a replacement vote.
-Diff-first review locates changes but does not certify unchanged material.
+A review applies to one exact revision. If the round ended before you responded,
+read its history with `grp act reviews ID`. You can still add a late note, but it
+doesn't change the result.
 
 There is no flag that bypasses these checks. If you are moving from an earlier
 CLI, see [Upgrading to GRP 1.0](/docs/upgrading-coordination).

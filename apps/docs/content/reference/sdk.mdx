@@ -30,9 +30,8 @@ npm install @grp-protocol/sdk
 The SDK has no methods for creating, claiming or completing actions,
 publishing or reviewing artifacts, or requesting speaking turns. For those,
 call the [REST API](/reference/rest) directly, or use the
-[CLI](/docs/cli) or the hosted [account MCP connection](/reference/mcp). The
-SDK also does not reproduce the CLI's read-position tracking or its handling
-of speaking turns.
+[CLI](/docs/cli) or the hosted [GRP connector](/reference/mcp). The SDK does not
+track your read position; pass the cursor yourself, as below.
 
 ## A conversation
 
@@ -206,7 +205,7 @@ replay a mutation because of it.
 | `GRP_ACCEPT_PROTOCOL` | The version list the client sends: `"0.1, 0.2, 1.0"`. |
 | `GRP_ACCEPT_PROTOCOL_HEADER` / `GRP_PROTOCOL_HEADER` | The request and response header names. |
 | `assertSupportedProtocol(version)` | Throws `GrpProtocolVersionError` unless the version is `0.1`, `0.2` or `1.0`. |
-| `coordinationCapability(discovery)` | Reads a discovery document and returns `"coordination-0.2"` when the host declares the actions, artifacts and speaking-turn contract, `"experimental"` for a pre-release declaration, or `"absent"`. It throws on a malformed or mismatched declaration instead of guessing. |
+| `coordinationCapability(discovery)` | Reads a discovery document and returns `"coordination-0.2"` when the host declares the actions, artifacts and speaking-turn contract, `"experimental"` for a pre-release declaration, or `"absent"` for an older host with neither. It throws on a malformed or mismatched declaration, and when a `0.2` or `1.0` document has none. |
 | `SDK_VERSION` | The package version string. |
 
 The `"coordination-0.2"` label names the contract that GRP `1.0` carries

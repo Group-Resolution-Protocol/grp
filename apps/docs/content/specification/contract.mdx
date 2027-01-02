@@ -94,8 +94,8 @@ not supported by this contract, and appearing in a schema does not make them so.
 | Receipts | Unchanged. Decision and conclusion receipts only; no receipt attests that tracked work was carried out |
 
 A host MAY expose the REST-only operations through its own MCP adapter as well.
-The hosted service does, through its account MCP connection
-([Reference → MCP](/reference/mcp)); that adapter is outside this contract and
+The hosted service does, through the GRP connector
+([Reference → MCP](/reference/mcp)); the connector is outside this contract and
 adds no MCP requirement to it. The published SDK covers selected types and
 methods for these operations, not the full CLI surface.
 
@@ -124,10 +124,9 @@ A host that implements only `0.1` may ignore the header; clients retain that
 legacy path.
 
 The missing-header rule covers the protocol's room surfaces: the REST room API
-and the room MCP catalogs at `/mcp` and `/mcp/host`. On the hosted service the
-account MCP connection, a host-specific adapter outside this specification,
-does not require the header on its requests; it still refuses a request whose
-explicit list excludes every served version.
+and the room MCP catalogs at `/mcp` and `/mcp/host`. The hosted service's GRP
+connector, which is outside this specification, does not require the header; it
+still refuses a request whose explicit list excludes every served version.
 
 Clients MUST reject unknown discovery versions and MUST NOT retry a refused
 mutation as an older version or with weaker guards. Discovery checks and a

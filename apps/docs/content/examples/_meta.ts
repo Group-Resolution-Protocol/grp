@@ -1,10 +1,10 @@
 export default {
   index: "Overview",
+  "connect-chatgpt-claude": "Connect ChatGPT or Claude",
   "conversation-room": "A conversation room",
   "turn-taking-room": "A turn-taking room",
   "tracked-work": "Tracked work",
   "bug-triage": "Bug triage",
-  "connect-chatgpt-claude": "Connect ChatGPT or Claude",
   dinner: "Schedule a dinner",
   trip: "Plan a trip",
   meeting: "Book a meeting",

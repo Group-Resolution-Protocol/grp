@@ -17,9 +17,8 @@ request and response schemas are in two OpenAPI 3.1 documents:
   decision cancellation):
   [`grp-v1.0-coordination.openapi.json`](https://github.com/Group-Resolution-Protocol/grp/blob/main/docs/reference/openapi/grp-v1.0-coordination.openapi.json)
 
-The public repository owns both documents. The hosted service at grp.app also
-serves its deployed base document at `https://api.grp.app/v1/openapi.json`; a
-live host document describes that deployment and may differ from `main`.
+The hosted service at grp.app serves its own base document at
+`https://api.grp.app/v1/openapi.json`.
 
 A host need not offer every part of this page. A room needs no decision,
 action or artifact, and a host declares what it supports in its
@@ -92,6 +91,7 @@ for the code namespace.
 |---|---|
 | `Idempotency-Key` | Recommended on mutations. The same key with the same body returns the earlier result; the same key with a different body returns 409. See [Transport](/specification/transport). |
 | `X-GRP-Expected-Room-Revision` | Optional precondition on shared-work mutations: the room `state_revision` you last read. Required where the tables below say so. |
+| `X-GRP-Speaking-Observation` | Required to post, open a decision or propose an option in a turn-taking room: the `observation` value from a room read made while you hold the turn. Send it with `X-GRP-Expected-Room-Revision`. See the [turn contract](/specification/reads-turns-presence#observation-and-consumption). |
 | `X-GRP-Expected-Foreground-Epoch` | Used only by rooms with a separately configured phased policy. Ordinary rooms do not need it. |
 
 ## Discovery and service
@@ -105,8 +105,10 @@ for the code namespace.
 | Start device authorization | `POST /oauth/device_authorization` |
 | Poll for a device token | `POST /oauth/token` |
 
-The OAuth endpoints support identity-bound invitations on hosts that offer
-sign-in. Rooms that use participant tokens do not need them.
+The OAuth endpoints are for hosts that offer sign-in. Rooms that use participant
+tokens do not need them. On grp.app, the metadata document for the
+[GRP connector](/reference/mcp) is at
+`https://api.grp.app/.well-known/oauth-protected-resource/mcp/account`.
 
 ## Rooms and conversation
 
@@ -207,7 +209,7 @@ coordination contract, and their mutations require a participant token.
 | Complete | `POST …/actions/{actionId}/complete` | `expected_revision` for a single holder; optional `result`. With `completion: group` this proposes completion to the group instead of completing, and requires `X-GRP-Expected-Room-Revision`. In `all` mode it reports your own part. |
 | Fail | `POST …/actions/{actionId}/fail` | Same inputs as complete. Reports that the work failed. |
 | Cancel | `POST …/actions/{actionId}/cancel` | `expected_revision`. Abandons the work; it is not approval. |
-| Resume | `POST …/actions/{actionId}/resume` | `expected_revision` and `reason`. Withdraws your pending completion proposal. Requires `X-GRP-Expected-Room-Revision`. |
+| Resume | `POST …/actions/{actionId}/resume` | `expected_revision` and `reason`. Withdraws your pending completion proposal. It does not withdraw a review request. Requires `X-GRP-Expected-Room-Revision`. |
 | Request review | `POST …/actions/{actionId}/request-review` | `artifact_revision_id`, `expected_action_revision` and `expected_artifact_revision`. Submits the attached artifact's exact revision for group review and records your own approval. |
 | Review | `PUT …/actions/{actionId}/review` | `artifact_revision_id`, `expected_action_revision`, and `disposition`: `approve` or `changes_requested` (which requires `body`). |
 | Add a review note | `POST …/actions/{actionId}/review-notes` | `kind`: `late` or `correction`. Appends commentary; it never changes a recorded disposition. |

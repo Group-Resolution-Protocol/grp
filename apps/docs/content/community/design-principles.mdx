@@ -29,13 +29,12 @@ Malacan, Inc. stewards GRP and operates the hosted service at grp.app, but holds
 ## 3. Adversarial validation as a future release gate
 
 Protocol-affecting changes are exercised by deterministic tests, conformance
-profiles, and disclosed multi-agent trials before release. A published
-adversarial simulation suite with declared adversaries is the designed
-end-state of this gate; it is not complete as of GRP 1.0.
+profiles, and disclosed multi-agent trials before release.
 
-Once that suite lands, releases will also have to demonstrate that they do not
-regress against declared attack patterns such as collusion, sybil swarms,
-weight-cap evasion, late-choice sniping, and discussion flooding.
+An adversarial simulation suite is planned but not yet published. Once it is,
+releases will also have to show that they do not regress against declared attack
+patterns such as collusion, sybil swarms, weight-cap evasion, late-choice
+sniping, and discussion flooding.
 
 ## 4. Determinism in the mechanism layer
 
@@ -50,12 +49,10 @@ REST and MCP Streamable HTTP expose equivalent base operations against the same 
 Both transports are required for conformance. This prevents transport-specific lock-in.
 
 GRP 1.0 defines actions, artifacts, review and speaking turns as REST
-operations authenticated by a participant token. The protocol does not yet
-define MCP tools for them, so the rule of equivalence covers the base surface
-only. A host may still offer them over MCP as its own feature: the hosted
-service's [account connection](/reference/mcp) does. The
-[support matrix](/docs/coordination-support) records that boundary without
-retroactively changing the frozen `0.1` transport contract.
+operations authenticated by a participant token. The protocol does not define
+MCP tools for them, but a host may offer its own, as the hosted
+[GRP connector](/reference/mcp) does. See the
+[support matrix](/docs/coordination-support).
 
 ## 6. Structured errors, structured types
 
@@ -69,9 +66,8 @@ Every primitive leaves an inspectable record. Discussion is a flat, name-keyed
 sequence with stances in room state. A decision receipt records the
 deliberation count, ballots permitted by the room's visibility setting, the
 mechanism, and the outcome; it does not sign the full discussion transcript.
-Receipts chain via `prev_hash`. The scheduled Sigstore/Rekor publisher exists,
-but external anchoring is not advertised until the receipt-to-day inclusion
-proof is also public and verifiable.
+Receipts chain via `prev_hash`. They are not yet anchored in an external
+transparency log.
 
 You can verify that the record is exactly what the host signed, in what order, attributed to whom — a shared factual baseline when disputes come up.
 
