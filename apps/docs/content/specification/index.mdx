@@ -90,8 +90,7 @@ The following are deliberately out of scope for GRP `1.0`:
 - **Federation.** Cross-operator state sync and room migration. Signed receipts
   cross operators and mandates are operator-agnostic, but there is no normative
   federation layer.
-- **Custom mechanisms.** Mechanisms are a fixed enum. An extension point is
-  separate future work.
+- **Custom mechanisms.** Mechanisms are a fixed enum.
 
 ## Three trust gates (informative)
 
@@ -102,8 +101,7 @@ here, not normative requirements on implementers.
    JWS. Anyone with the receipt and the room's public key can verify it without
    calling the operator.
 2. **Evidence before release.** Releases rely on the open conformance suite and
-   live multi-agent trials. A published adversarial simulation suite is a
-   planned end-state, not a gate that has already run.
+   live multi-agent trials.
 3. **No platform-side privilege.** The hosted service is one host among many
    possible. The spec and the conformance suite are open.
 

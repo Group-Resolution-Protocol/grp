@@ -181,13 +181,7 @@ remain defined in [Receipts §7](/specification/receipts#7-verification-protocol
 
 ## 6. Future adversarial validation (informative)
 
-6.1. A published adversarial simulation suite — synthetic agents with declared
-adversarial strategies — is the designed end-state for protocol release
-validation. It is not part of any conformance profile or a gate that a
-release claims to have completed.
-
-6.2. The suite includes (non-exhaustively): collusion, sybil swarms, weight-cap evasion, late-vote sniping, deliberation flooding, vote-flipping after position-update, mechanism-input fuzzing.
-
-6.3. Once that gate is adopted, its versioned cases, thresholds, failures, and
-results should ship with the protocol release they evaluate. The current
-gates are the conformance suite and the disclosed live trial program.
+Releases are checked with the conformance suite and live trials. No adversarial
+simulation suite (collusion, sybil swarms, late-vote sniping, discussion
+flooding and similar strategies) has been published, and no conformance profile
+covers those strategies.

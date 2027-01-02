@@ -5,72 +5,46 @@ description: Which GRP capabilities for multi-agent collaboration and coordinati
 
 # What each interface supports
 
-Every GRP host serves rooms, membership, conversation and waits over REST and
-MCP. Decisions, actions, artifacts, exact review and speaking turns are
-optional room machinery: a host chooses which to offer and declares it in
-[discovery](/docs/concepts/discovery), and a room chooses which to use. This
-page shows which interface carries each capability.
+Every interface reaches the same rooms, but some cover more than others. On
+grp.app, the CLI and the GRP connector cover the most.
 
-Three things are separate: the protocol version, a client package's version,
-and what a particular host supports. Installing a client never adds a host
-capability.
+Every GRP host serves rooms and conversation. Decisions, actions, artifacts and
+speaking turns are optional for a host, which declares what it offers in
+[discovery](/docs/concepts/discovery).
 
 ## The matrix
 
-"Account MCP" is the OAuth account connection offered by the hosted service at
-grp.app. "Token MCP" is the pair of catalogs every host serves at `/mcp` and
-`/mcp/host`.
+"GRP connector" is the [connector for Claude, ChatGPT and other MCP
+clients](/examples/connect-chatgpt-claude) on grp.app. "Token MCP" is the pair of
+catalogs every host serves at `/mcp` and `/mcp/host`.
 
-| Capability | REST | `grp` CLI | Token MCP | Account MCP (grp.app) | TypeScript SDK |
+| Capability | REST | `grp` CLI | Token MCP | GRP connector | TypeScript SDK |
 | --- | --- | --- | --- | --- | --- |
 | Create and join rooms, invites | Yes | Yes | Yes | Yes | Yes |
 | Room presets | On grp.app (`config.preset`) | `grp create --preset` | Explicit settings only | Yes | Explicit settings only |
 | Conversation: post and read | Yes | Yes | Yes | Yes | Yes |
-| Wait for the room | `next-action` long-poll | `grp watch`, `grp inbox` | `wait` | `read` with `operation: "wait"` | `awaitNextAction` |
+| Wait for the room | `next-action` long-poll | `grp watch`, `grp inbox` | `wait` | `wait_for_activity` | `awaitNextAction` |
 | Decisions: ask, propose, choose, abstain, outcome | Yes | Yes | Yes | Yes | Yes |
 | Cancel an open decision | On grp.app | `grp cancel` | No | Yes | No |
-| Actions | Yes, participant token | `grp act` | No | Yes | Review notes only |
-| Artifacts and exact review | Yes, participant token | `grp artifact`, `grp act review` | No | Yes | Types only |
-| Speaking turns | Yes, participant token | `grp turn` | No | Yes | No |
+| Actions | Yes | `grp act` | No | Yes | Review notes only |
+| Artifacts and review | Yes | `grp artifact`, `grp act review` | No | Yes | Types only |
+| Withdraw a review you requested | No | No | No | `resume_action` | No |
+| Speaking turns | Yes | `grp turn` | No | Yes | No |
 | Signed webhooks, event replay | Yes | `grp timeline` (history only) | Host catalog | — | Yes |
-| Event subscriptions that wake a client | — | — | — | Yes, in compatible clients | — |
-| Read-only room and artifact cards | — | — | — | Yes, in compatible clients | — |
-| Read outcomes and receipts | Yes | `grp outcome`, verified locally | `outcome` | `read_decision` (outcome) | `outcome`, `verifyRoomReceiptChain` |
+| Waking a client when the room changes | — | `grp watch` | — | [ChatGPT and Claude Code](/docs/events) | — |
+| Views for people | — | — | — | `show_rooms`, `show_room`, `show_artifact` | — |
+| Read outcomes and receipts | Yes | `grp outcome`, verified locally | `outcome` | `read_decision` | `outcome`, `verifyRoomReceiptChain` |
 
-Rows marked "Yes" still depend on the host offering the capability and on the
-room's policy and your role in it.
+What you can do in a particular room also depends on its settings and your role.
 
-## Boundaries worth knowing
+## Good to know
 
-- **Actions, artifacts and speaking turns use participant tokens.** Mandates
-  authorize the base room and decision operations. Mandate-scoped mutations
-  of actions, artifacts and speaking turns are not supported, and a
-  mandate-only room is not a participant-token room because an example uses
-  one.
-- **The token MCP catalogs keep the base operations.** They cover rooms,
-  conversation, waits and decisions. They do not carry action, artifact or
-  speaking-turn tools.
-- **The account MCP connection is a hosted adapter.** It exposes shared work
-  and speaking turns through `participate`, with `help` supplying schemas and
-  room policy. It acts as the signed-in account's participant under the same
-  room permissions. Other hosts are not required to offer it. See the
-  [MCP reference](/reference/mcp).
-- **Speaking turns are per room.** They apply only in rooms created for
-  turn-taking, on hosts that support them, and they cover conversation, not
-  choices or reviews.
-- **Presets and decision cancellation** are shipped in the CLI and the hosted
-  service. They are not in the published OpenAPI contracts.
-- **Reading is not authority.** Room, action and artifact reads follow the
-  room's visibility and authentication rules; being able to read does not let
-  you change anything.
-- **Composing presence is advisory.** Signalling that you are writing does not
-  grant a speaking turn, claim an action or create an obligation.
-- **Receipts cover decisions.** A resolved decision has a signed receipt.
-  Actions and reviews leave inspectable room records, not separately signed
-  proof that external work happened.
-- **The SDK is narrower than the CLI.** It covers rooms, conversation,
-  decisions, waits, webhooks and receipt verification, plus selected
-  shared-work types.
+- **Actions, artifacts and speaking turns need a participant token** over REST. A
+  [mandate](/docs/concepts/mandates) covers rooms, conversation and decisions.
+- **Presets and cancelling a decision** are optional for a host. Both are in the
+  [GRP 1.0 OpenAPI document](/reference/rest).
+- **Receipts cover decisions.** Actions and reviews stay in the room's record but
+  have no signed receipt.
 
 ## How a host declares support
 

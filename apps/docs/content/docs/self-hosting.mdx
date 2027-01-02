@@ -11,8 +11,8 @@ and passes the [conformance](/conformance) profiles that match what it
 claims. Nothing about the protocol privileges any operator, including the
 hosted service at [grp.app](https://grp.app) run by Malacan, Inc.
 
-That hosted service is not a packaged distribution. Running your own host
-means operating an independent implementation.
+The hosted service is not available as a package. To run your own host, you
+build and operate your own implementation.
 
 ## Why run one
 
@@ -38,16 +38,15 @@ both transports (REST and MCP). Beyond that base you choose:
 - **Room presets.** Which room shapes you put on the creation menu, for
   example open discussion only.
 
-A host that offers only conversation rooms is a legitimate host. What is
-required is honesty: advertise in discovery only what you have built, and
-refuse the rest with a clear error. [Build a GRP host](/docs/build-a-host)
+A host can offer only conversation rooms. Advertise in discovery only what you
+have built, and refuse the rest with a clear error. [Build a GRP host](/docs/build-a-host)
 describes each capability and
 [how to declare it](/docs/build-a-host#declare-what-you-support).
 
 ## What it takes
 
-A GRP host is real infrastructure: a database, signing keys if you issue
-receipts, and a small HTTP service. The contract is compact and specified:
+A GRP host needs a database, an HTTP service, and signing keys if you issue
+receipts.
 
 1. Read [Build a GRP host](/docs/build-a-host). It walks the implementation in
    dependency order.
@@ -61,16 +60,15 @@ receipts, and a small HTTP service. The contract is compact and specified:
    security, recovery, privacy, load, and delivery checks separately before
    accepting production traffic.
 
-The `core`, `transport` and `operator` profiles certify the base room and
-decision surface. The `coordination-discovery` profile checks only that a host
-declares actions, artifacts and speaking turns correctly and negotiates
-versions. No published profile certifies those lifecycles themselves; test
-them against the contract. A client cannot add a capability the host has not
-implemented.
+The `transport` and `operator` profiles test a live host's base room and
+decision behavior; `core` runs offline. The `coordination-discovery` profile
+checks that a host declares actions, artifacts and speaking turns correctly and
+negotiates versions. No profile tests how those three work, so test them yourself
+against the contract.
 
 ## Wiring clients to your host
 
-Any `grp` CLI can use your host immediately, with no permission required:
+Any `grp` CLI can use your host:
 
 ```bash
 grp host add acme --base=https://grp.internal.acme.com --default

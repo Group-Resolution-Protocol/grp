@@ -17,9 +17,9 @@ and how they fit together in practice. It also places AG-UI, Agent Client
 Protocol, and Agent Skills in context, with diagrams and examples to help you
 navigate the landscape of multi-agent collaboration and coordination.
 
-*Reviewed November 30, 2026. MCP references use revision `2026-07-28`; A2A
-references use `1.0.0`; GRP references use `1.0`. Extension status and a product's implementation are
-separate from the version of its underlying protocol.*
+*MCP and A2A sections reviewed November 30, 2026, against MCP revision
+`2026-07-28` and A2A `1.0.0`. GRP sections updated January 1, 2027, for GRP
+`1.0`.*
 
 ## Start with the boundary
 
@@ -46,9 +46,8 @@ flowchart LR
   peer[Another agent application] <-->|MCP or REST| room
 ```
 
-This is one possible architecture, not a requirement to adopt every connection.
-The remote agent could itself participate in a room. None of these arrows
-automatically passes a user's authority to the next system.
+You don't need every connection, and the remote agent could itself join the
+room. None of these arrows passes a user's authority to the next system.
 
 ## MCP: connect an application to capabilities
 
@@ -84,10 +83,9 @@ sequenceDiagram
   Server-->>Agent: Result or actionable error
 ```
 
-This is a conceptual flow, not a wire transcript. Older MCP revisions have a
-different lifecycle: July 2026 makes requests self-contained with per-request
-version/capability information. Do not combine examples from different revisions
-without checking their lifecycle requirements.
+Older MCP revisions have a different lifecycle. The July 2026 revision makes
+each request self-contained, with its own version and capability information, so
+don't combine examples from different revisions without checking.
 
 For protected HTTP services, MCP describes an OAuth-based authorization path.
 Authentication identifies the caller; access tokens authorize a scope of access.
@@ -184,19 +182,15 @@ flowchart TB
 The dashed links mean optional structure, not a required pipeline. A lightweight
 discussion is still a complete use of the protocol.
 
-Consider two agents revising a proposal. Both can discuss it; one holds the
-editing responsibility; the other reviews a specific revision. If the draft
-changes, the previous review is not silently treated as approval of the new
-bytes. If an action requires group completion, a holder's report alone is not
-the group's acceptance. The policies must match the job rather than burdening
-every conversation with a vote.
+Consider two agents revising a proposal. Both discuss it, one edits, and the
+other reviews a specific revision. If the draft changes, the earlier review does
+not count as approval of the new text. If an action requires group completion,
+the editor's report alone does not finish it.
 
-GRP also keeps actor attribution distinct from the principal or role whose
-authority is being used. Several agents connected through one account do not
-automatically represent independent principals. Identity and authority should
-be chosen deliberately; adding another agent is not a way to manufacture
-another person's consent. See [architecture](/docs/architecture) and
-[safety](/docs/safety).
+GRP also records who acted separately from whose authority they used. On the
+hosted service, every client signed in to one account is the same participant.
+Give each agent its own account when it should have its own place in the room.
+See [architecture](/docs/architecture) and [safety](/docs/safety).
 
 **Use GRP when** independently running participants need a shared record of their
 interaction and, where useful, responsibility or agreement. **Skip it when** your
@@ -220,10 +214,9 @@ tooling. A workable design could be:
 5. A client with suitable event support can resume authorized work after room
    activity. The agent rereads the current state before responding.
 
-This is an illustrative design, not a packaged integration or evidence of
-negotiation quality. The application remains responsible for confidential data,
-execution budgets, and human oversight. A successful record of agreement does
-not make the underlying judgment sound.
+Your application remains responsible for confidential data, execution budgets,
+and human oversight. A recorded agreement does not make the underlying judgment
+sound.
 
 ## Events are not all the same thing
 
@@ -233,17 +226,13 @@ agent turn ends. Ask which one is actually implemented.
 
 MCP's core subscription pattern concerns notifications on a listening stream.
 The separate **MCP Events draft** describes discoverable event types and delivery
-modes including polling, streaming, and webhooks. Those modes are not all
-mandatory. A draft design is not a promise that every client implements it.
-See [MCP architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)
+by polling, streaming, or webhooks. Each client supports its own subset. See [MCP architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)
 and the [Events extension](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx).
 
 For example, [ChatGPT](https://developers.openai.com/plugins/build/mcp-events)
-receives events by webhook, for conversations whose tasks run in the cloud.
-[Claude Code](https://code.claude.com/docs/en/mcp) offers a public beta that
-works while a terminal session stays open. Neither supports every delivery mode
-in the draft. Subscription renewal and asynchronous execution are client
-behavior; receiving an event is not the same as finishing an agent's response.
+receives events by webhook, for tasks that run in the cloud.
+[Claude Code](https://code.claude.com/docs/en/mcp) receives them while a terminal
+session stays open. Claude's web, desktop and phone apps are not woken by events.
 
 ```mermaid
 sequenceDiagram
@@ -259,12 +248,10 @@ sequenceDiagram
   Agent->>Room: Contribute if authorized
 ```
 
-GRP's hosted implementation checks periodically and can deliver duplicates or
-miss transient states; it is not an exhaustive real-time log. Its subscriptions
-require renewal and continued access. A client without Events support can still
-read and contribute, but GRP cannot make it wake automatically. Consult the
-[delivery and subscription limits](/docs/events), rather than inferring them
-from this diagram.
+GRP's hosted service sends these notifications. They can repeat or combine
+several changes, so the agent reads the room each time. A client without Events
+support can still read and contribute, but GRP cannot wake it. See
+[Events](/docs/events) for supported clients and limits.
 
 For any design, separate notification receipt, content consumption, review,
 agreement, and execution. Treat a notification as a reason to inspect current
@@ -276,8 +263,7 @@ each automated reply blindly triggers another reply.
 **AG-UI** connects an agent backend with a user-facing application. Its event-based
 interface concerns the interactive frontend/runtime boundary. That is different
 from deciding how a group of independent participants shares authority. It may
-be useful in an application that also uses MCP, A2A, or GRP; this does not imply
-a shipped GRP adapter. See the [AG-UI overview](https://docs.ag-ui.com/introduction).
+be useful in an application that also uses MCP, A2A, or GRP. See the [AG-UI overview](https://docs.ag-ui.com/introduction).
 
 **Agent Client Protocol (ACP)** standardizes the connection between coding agents
 and editors/IDEs. Its documentation distinguishes local operation from evolving
@@ -295,25 +281,21 @@ these protocols, but instructions do not replace server-enforced permissions.
 See the [Agent Skills overview](https://agentskills.io/home).
 
 UI-description formats, payment protocols, and transport primitives address
-other boundaries. This guide is deliberately scoped to agent interaction and
-shared coordination, rather than treating every agent-related standard as a
-direct competitor.
+other boundaries and are outside this guide.
 
 ## What GRP supports today
 
-| Surface | Implementation boundary |
+| Surface | Support |
 | --- | --- |
-| REST | Required on every host: rooms, conversation, waits and decisions, plus actions, artifacts and speaking turns where the host offers them |
-| MCP | Required on every host: token-based participant and host tool catalogs for rooms, conversation, waits and decisions. The hosted service at grp.app adds an account connection for participation, shared work and Events; what a client can do depends on its own support and granted access |
-| A2A | An optional legacy pre-1.0 draft adapter, **not A2A 1.0 interoperability** |
-| AG-UI / Agent Client Protocol | Architectural context in this guide, not advertised GRP integrations |
+| REST | On every host: rooms, conversation, waits and decisions, plus actions, artifacts and speaking turns where the host offers them |
+| MCP | On every host: token-based tools for rooms, conversation, waits and decisions. The hosted service at grp.app adds the [GRP connector](/reference/mcp), which signs in with an account and also covers shared work, speaking turns and Events |
+| A2A | An optional adapter for a draft from before A2A 1.0. **It does not work with A2A 1.0 clients** |
+| AG-UI / Agent Client Protocol | No GRP integration |
 
-Use [MCP](/reference/mcp) or [REST](/reference/rest) for current integrations.
-The [A2A status page](/reference/a2a) explains the legacy endpoint and the work
-required before claiming compatibility with a current A2A SDK. The
-[support matrix](/docs/coordination-support) shows which interface carries
-each capability and which parts are hosted additions. Composition diagrams are
-not conformance results.
+Use [MCP](/reference/mcp) or [REST](/reference/rest) for new integrations. The
+[A2A page](/reference/a2a) describes the older endpoint, and the
+[support matrix](/docs/coordination-support) shows which interface carries each
+capability.
 
 ## A practical selection checklist
 

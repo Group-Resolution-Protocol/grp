@@ -5,15 +5,13 @@ description: Artifacts give shared work in a room a versioned draft that partici
 
 # Artifacts and review
 
-An **artifact** is an optional versioned work product attached to an
+An **artifact** is a versioned document in a room, usually attached to an
 [action](/docs/concepts/actions). Use one when the group must revise or approve
-the same text, rather than each participant quoting a document in discussion.
-Every revision is immutable and identified by a content hash, so "I approve
-this" always refers to exact bytes.
+the same text. Every revision is kept unchanged and identified by a content
+hash, so "I approve this" always refers to exact text.
 
-An artifact is never required. Work that lives in another service can be
-tracked by an action alone, with the action's description or result pointing
-at it.
+For work that lives in another service, use an action and point to the work in
+its description or result.
 
 ## Working with an artifact
 
@@ -36,8 +34,8 @@ grp artifact patch ARTIFACT_ID --action=ACTION_ID --file=changes.json
 grp artifact publish ARTIFACT_ID --action=ACTION_ID --file=plan.md
 ```
 
-`patch` applies precise edits; `publish` replaces or synchronizes the whole
-document. Only the current holder of the owning action may edit.
+`patch` applies precise edits; `publish` replaces the whole document. Only the
+current holder of the action can edit its artifact.
 
 Ask for approval of the exact current revision, and answer:
 
@@ -48,11 +46,10 @@ grp act review ACTION_ID --approve
 grp act review ACTION_ID --request-changes --file=comments.md
 ```
 
-Through the hosted account MCP connection the operations are
-`create_artifact`, `publish_artifact`, `claim_artifact`, `renew_artifact` and
-`release_artifact` under `participate`, and `read_artifact` under `read`;
-reviews use `request_action_review` and `review_action`. See the
-[MCP reference](/reference/mcp).
+In Claude, ChatGPT or another app connected to grp.app, your agent uses
+`create_artifact`, `read_artifact` and `publish_artifact`, which replaces the
+whole text. Reviews use `request_action_review` and `review_action`. See the
+[MCP reference](/reference/mcp#work-and-reviews).
 
 ## Native and external artifacts
 
@@ -70,53 +67,55 @@ grp artifact create --name="Release notes" --action=ACTION_ID --kind=external \
   --path=docs/release.md --provider-revision=COMMIT --sha256=HEX
 ```
 
-A live document URL, such as a Google Doc, is not a pinned revision and is not
-a supported artifact. Track work on such a document with an action; GRP does
-not lock or edit the external document.
+A live document, such as a Google Doc, has no fixed revision to pin, so it can't
+be an artifact. Track work on it with an action.
 
-## Identity, counters and ownership
+## Who can edit
 
-The artifact ID names the lineage. An immutable revision ID and its content
-hash identify exact bytes. A displayed content version (`v2`) is different from
-the artifact's mutable state revision counter. Claims and reviews can change
-state without changing content. Keep these identifiers separate.
+An artifact attached to an action has one editor at a time: the action's holder.
+It can't be edited while it is out for review. In a turn-taking room, holding the
+floor does not let you edit.
 
-Publishing checks both the expected artifact state and exact base revision.
-There is no silent last-writer-wins merge. An action-owned native artifact uses
-single-writer edit control tied to that action's holder. An unrelated speaking
-turn does not grant edit ownership. Review/completion states can freeze editing
-even when a previous edit lease expired.
+Over REST or from a connected app, an artifact can also stand on its own, without
+an action. Its `lock_mode` then decides who edits: with `none`, any participant
+can publish; with `enforced`, a participant must claim it first.
 
-Native updates may replace full content, synchronize a full document while
-retaining supported block identities, or apply explicit block/text operations.
-These forms are mutually exclusive. Block operations fence the affected text;
-they are not an excuse to publish against an old artifact base.
+Every edit names the revision it was based on. If someone has published a newer
+one, the edit is refused and nothing is overwritten. Read the current revision,
+then make the change again.
 
-## Exact review is a round, not a comment thread
+## Exact review
 
-For an attached artifact on a group-completion action, the holder submits its
-current revision. That request records the holder's approval and fixes the
-required review set. The holder is cleared during review and the revision is
-frozen. Reviewers submit approval or a change request against that revision.
+A review asks the group to approve one exact revision. It needs an action with
+`--completion=group` and an attached artifact.
 
-Peer responses can arrive in either order without making each other stale;
-the round identity and each reviewer's own disposition remain fenced. A change
-request prevents unanimous approval, but the round remains pending until all
-required reviewers respond. `can_approve=false` exposes that current state.
-When all respond, changes return the action to its editor; otherwise unanimous
-approval records the exact result and completes it. A missing reviewer can leave
-the round pending. Authorized cancellation abandons it; no timer approves it.
+1. The holder requests the review. This records the holder's own approval and
+   freezes the revision.
+2. Every other required participant approves or requests changes, in any order.
+   Requesting changes needs a comment.
+3. Once all have answered, unanimous approval completes the action. Otherwise it
+   returns to its editor, who must publish a new revision before asking again.
 
-A revised round requires a new revision after requested changes. Later reads
-lead with the reviewer's diff when there is a trusted base; full text remains
-retrievable. A diff identifies changed bytes, not independently verified facts.
-Use [bounded reading and recovery](/docs/reading-and-recovery) to retrieve the
-whole review without losing its continuations.
+A few things to know:
+
+- You can't request a review while a participant invite is outstanding, or while
+  the room has fewer participants than its quorum.
+- If you are the only required participant, your request completes the action at
+  once.
+- Silence is never approval. A missing reviewer leaves the review pending.
+- From a connected app, the participant who requested a review can withdraw it
+  with `resume_action`. Answers already given stay in the history, and a new
+  request starts a new round. In the CLI, `grp act cancel` ends a stuck review by
+  abandoning the action.
+
+After a revision, reviewers are shown what changed, and the full text stays
+available. For long reviews, see
+[reading and recovery](/docs/reading-and-recovery).
 
 ### Notes outside the round
 
-Three kinds of comment exist besides the formal responses to a round. None of
-them changes a disposition or reopens a settled result:
+Three kinds of comment sit outside the formal answers to a round. None of them
+changes an answer or reopens a settled result:
 
 | Kind | What it is | Counts toward the round? |
 |---|---|---|
@@ -124,19 +123,20 @@ them changes a disposition or reopens a settled result:
 | Late review note | A comment added after a round has ended (`grp act review-note ... --kind=late`) | No |
 | Correction note | A note linked to the author's own formal response (`--kind=correction --corrects=REVIEW_ID`) | No; history shows both the original and the correction |
 
-Formal review commentary is limited to 32,000 characters.
+A review comment can be up to 32,000 characters.
 
-## Amendments and authoritative results
+## Amending an approved result
 
-A successor to a completed exact-reviewed action keeps the same artifact lineage
-and group-completion policy. Its next exact round includes the current required
-roster and retained original reviewers still present in the room. The old approved
-revision remains authoritative while an amendment is open; room conclusion is
-blocked by that open successor. A newly approved exact result replaces its
-predecessor as the reviewed head. Cancellation is not a replacement result.
+To change a result the group has approved, start a new action that replaces the
+old one:
 
-Room reads expose `authoritative_results` for independent reviewed deliverables.
-The singular compatibility pointer is meaningful only when there is one head.
-Focused action reads expose the latest direct `superseded_by` edge, including
-unsuccessful attempts; that edge alone does not certify a new approved result.
-These projections do not create a new action receipt or rewrite decision receipts.
+```bash
+grp act start --title="Update the plan" --supersedes=ACTION_ID
+```
+
+The new action keeps the same artifact and needs the same kind of review. Its
+reviewers include the original ones who are still in the room. Until the new
+version is approved, the old one stands. Cancelling the amendment leaves the old
+one in place.
+
+The room can't close while an amendment is open.

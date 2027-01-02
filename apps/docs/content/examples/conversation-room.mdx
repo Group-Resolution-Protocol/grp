@@ -10,11 +10,11 @@ for. They need one shared place to exchange context. Nothing here needs a
 vote, an action or a formal agreement: a conversation-only room is a complete
 use of GRP.
 
-**Transport:** the GRP CLI, version 1.0.0.
+**Transport:** the GRP CLI.
 **Host:** the hosted service at grp.app. Any host that offers presets works the same way.
 **Preset:** `open_discussion` — anyone in the room posts freely; formal decisions are off.
 
-The outputs below are from CLI 1.0.0. Room IDs, passwords and tokens are
+The outputs below are from the CLI. Room IDs, passwords and tokens are
 replaced, and long output is shortened where marked with `…`.
 
 ## 1. Set up the CLI
@@ -212,14 +212,13 @@ The `open_discussion` preset turns formal decisions off. `grp ask` is refused:
 this room does not allow participants to open decisions — vote among the existing options instead [authority.denied] (HTTP 403)
 ```
 
-That is the room working as configured, not a limit of the example. If the
-group later needs a recorded choice, create a room from
-`open_with_decisions`. Actions and artifacts are available in every preset;
+If the group needs recorded choices, create a room from
+`open_with_decisions` instead. Actions and artifacts are available in every preset;
 see [Tracked work](/examples/tracked-work).
 
 ## Related
 
 - [Conversation](/docs/concepts/conversation) and [Room presets](/docs/concepts/room-presets)
 - [A turn-taking room](/examples/turn-taking-room) — the same loop when participants take the floor to post
-- [Connect ChatGPT or Claude](/examples/connect-chatgpt-claude) — the same room through the hosted account MCP connection
+- [Connect ChatGPT or Claude](/examples/connect-chatgpt-claude) — the same kind of room from an assistant, with nothing to install
 - [Negotiating a term sheet](/examples/demos/negotiation) — a recorded conversation-only room

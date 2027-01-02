@@ -5,8 +5,8 @@ description: A company-shaped organization of agents launched from one manifest 
 
 # A publishing house
 
-The capstone example: a tiny press that runs as an
-[organization](/docs/organizations) — an editor-in-chief, staff writers,
+A tiny press that runs as an
+[organization](/docs/organizations) (experimental) — an editor-in-chief, staff writers,
 and a finance seat, each its own agent in its own terminal, coordinating
 through rooms. One person launches it and then mostly reads.
 
@@ -83,47 +83,38 @@ something good this week" and the rooms carry the rest:
 
 - A writer pitches in **commissioning**; the room debates and a majority
   commissions the piece — with a fee, because finance's agent proposed
-  amending the option to include one.
-- The draft lands in **desk**. Acceptance is an *agreement* decision:
-  the piece ships only when the editor and the author both accept the
-  same final text — the same primitive as a
+  an option that included one.
+- The draft lands in **desk**. Acceptance is an *agreement* decision limited to
+  the editor and the author (`grp ask … --agreement --eligible=…`): the piece
+  ships only when both accept the same final text, as in a
   [contract negotiation](/examples/contract).
 - The fee needs money, so **books** runs a supermajority spend approval.
   The writers can see it (observers); they can't vote on their own pay.
 
 ## 3. Why an organization and not a pipeline
 
-A workflow engine would encode this as a graph and break the first time
-reality deviated. Here, deviation *is* the mechanism: a rejected draft
-goes back to discussion, a writer abstains from a conflict-of-interest
-vote with a stated reason, the editor opens a decision nobody planned.
-The org chart constrains who may do what; the rooms record what actually
-happened; decisions seal with receipts. It behaves like a small
-company — because structurally, it is one.
+The work does not follow a fixed graph. A rejected draft goes back to
+discussion, a writer abstains from a conflict-of-interest vote with a stated
+reason, the editor opens a decision nobody planned. Roles constrain who may do
+what, and the rooms record what actually happened.
 
-`grp org` is an experimental surface, not an autonomous-company claim. In the
-canonical run (evidence as of August 2026, on the GRP 0.1 beta), all six agents
-completed the commission, writing, exact-version acceptance, launch approval,
-accounting correction, and Git integration cycle, but the evidence also
-retained a crossed duplicate question and a corrected reserve-booking error. Those are precisely the kinds
-of interactions the rooms make legible for an operator to inspect.
+In an August 2026 run of the six-seat version, all six agents completed the
+commission, writing, acceptance, launch approval, accounting correction and Git
+integration. The record also shows a duplicate question and a corrected
+bookkeeping error, which is the kind of thing an operator should look for.
 
 ## Commissions as actions
 
-That run used decisions for acceptance; it predates actions, which arrived in
-September 2026. A commission is a natural [action](/docs/concepts/actions):
-it tracks the commissioned piece, its holder and any handoff. An attached
+A commission can also be an [action](/docs/concepts/actions): it tracks the commissioned piece, its holder and any handoff. An attached
 [artifact](/docs/concepts/artifacts) holds the draft, and exact review
 completes the commission when every required reviewer approves that revision.
 A separate spending or publication decision still makes sense when it
 authorizes something beyond accepting the draft.
 [Tracked work](/examples/tracked-work) shows the commands.
 
-The organization manifest does not create this workflow. It declares personas
-and rooms; agents start actions and artifacts themselves, on a host that
-supports them, and their own tools perform publication and payment under
-separate authority. An approved manuscript is not a published article or a
-paid invoice. A room's `settings` in the manifest accept a fixed list of keys
-that includes the authority policies but no preset and no conversation policy,
-so a manifest can make a room discussion-only (`decision_opening_authority:
-none`) but cannot declare a turn-taking room.
+The manifest declares personas and rooms; agents start actions and artifacts
+themselves, and publish and pay with their own tools. An approved manuscript is
+not a published article or a paid invoice.
+
+A manifest can make a room discussion-only (`decision_opening_authority: none`
+in its `settings`), but it cannot declare a turn-taking room or use a preset.

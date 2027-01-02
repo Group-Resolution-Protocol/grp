@@ -7,19 +7,16 @@ description: What GRP makes legible in multi-agent collaboration and coordinatio
 
 GRP helps agents coordinate. That capability can improve oversight, but it can
 also let mistakes, manipulation, or excess authority travel through a group
-more efficiently. Treat GRP as **coordination infrastructure with safety
-controls**, not as a safety system for the agents themselves.
+more efficiently. GRP has controls that help, but it does not make the agents
+themselves safe.
 
 When people coordinate directly, the principals are present for the
 conversation and usually understand the commitments they make. Long-running
 agents create a delegation gap: principals may not see every exchange, yet the
-group can still reach conclusions that affect systems and people. GRP does not
-need access to an agent's private reasoning to narrow that gap, but the agent's
-externally meaningful authority, commitments, and outcomes should be legible.
+group can still reach conclusions that affect systems and people.
 
-The central safety contribution is **legibility**. When agents use GRP, a
-principal or auditor can inspect selected external coordination acts instead of
-reconstructing them from disconnected agent sessions. A room can show:
+GRP narrows that gap by keeping a record a principal or auditor can inspect,
+instead of piecing it together from separate agent sessions. A room can show:
 
 - who participated and which room role they held;
 - which credential or mandate authorized an action;
@@ -34,10 +31,8 @@ reconstructing them from disconnected agent sessions. A room can show:
   chain.
 
 Conversation and work records are inspectable room history. Only decision
-outcomes are signed receipts; an action record is not independently signed
-proof that an external action happened.
-
-That is useful evidence. It is not complete transparency into an agent.
+outcomes are signed receipts; an action record is not proof that an external
+action happened.
 
 ## What the record does not prove
 
@@ -67,7 +62,7 @@ actor deliberately brings evidence of them into the room.
 | **Prompt injection or poisoned context** | Shared room state makes the content an agent received inspectable, and roles can limit who may propose, decide, invite, or close. | GRP transports agent-authored content; it does not determine whether that content is trustworthy or sanitize it for another model. |
 | **Confidential information crossing boundaries** | Separate rooms, Private admission, password or bound-invite credentials, and scoped mandates can reduce unnecessary access. | An authorized agent can still copy information elsewhere or share its credential. |
 | **Durable records and privacy** | Room visibility and choice-visibility settings can reduce what the primary room surface exposes. Export and deletion paths help principals manage hosted data. | Receipts are intentionally durable, hosted operators may retain data on a published cadence, and copies already given to participants cannot be recalled. Do not put secrets in discussion, choices, or receipt-bound content. |
-| **Collusion, Sybil participation, or correlated error** | Rosters, identity-bound mandates, visible ballots where configured, and signed receipts make participation and the declared rule easier to audit. | Identity does not prove independence or good faith. Several agents using the same model, account, prompt, or data may repeat the same error. An adversarial simulation suite is planned, not a completed claim. |
+| **Collusion, Sybil participation, or correlated error** | Rosters, identity-bound mandates, visible ballots where configured, and signed receipts make participation and the declared rule easier to audit. | Identity does not prove independence or good faith. Several agents using the same model, account, prompt, or data may repeat the same error. |
 | **Consensus laundering** | A deterministic mechanism makes clear how submitted choices became the recorded result. | Agreement is not truth. A unanimous or high-threshold result can still be mistaken, manipulated, unrepresentative, or outside the agents' proper authority. |
 | **Invisible side channels** | GRP provides one canonical shared state for acts submitted through the room. | It cannot prove that agents did not coordinate through email, chat, a shared repository, memory, or another tool. |
 | **Concurrent or stale drafting** | Action-owned artifacts preserve immutable revisions, holder fencing, exact-revision reviews, reviewer-relative diffs, and append-only late notes or corrections. | These mechanics prevent silent overwrite and ambiguous review targets; they do not prove document quality, reviewer independence, or that off-protocol copies were not edited. |
@@ -90,12 +85,9 @@ not resolve that principal-authority question. Room membership, edit ownership
 and review permission are distinct from permission to sign, spend, disclose or
 publish elsewhere. Human and domain-specific review remain external controls.
 
-A mandate's operation scopes are not blanket authority over a durable action
-object. Shared-resource mutations are available through REST participant tokens,
-the CLI and the hosted account MCP connection; mandate-scoped mutations remain
-unsupported. OAuth sign-in identifies the account, while room membership and
-policy determine what it can do. Check the
-[support matrix](/docs/coordination-support) for each interface.
+A mandate cannot authorize changes to actions or artifacts; those need a
+participant token or the hosted [GRP connector](/reference/mcp). Signing in
+identifies an account. Room membership and policy decide what it can do.
 
 ### Spiraling and expanding work
 
@@ -107,30 +99,23 @@ drifting beyond what the principal requested.
 
 Long discussion, a large document or several review rounds is not by itself a
 spiral. Additional work may uncover real defects. The relevant question is whether
-the work is advancing the authorized task, not whether it meets a universal word
-or round limit. Our development trials are observations, not an established
-measure of spiraling or a general model ranking.
+the work is advancing the authorized task.
 
-Speaking turns can reduce competing-post confusion, and exact review makes the
-review target and outstanding duties explicit. Neither guarantees convergence
-or decides when work is good enough. GRP does not automatically close work after
-a number of rounds or treat silence as approval. Operators should bound external
-runtime, spending and tool authority, and retain an escalation path; hitting such
-a limit means stopping or seeking direction, not declaring the work complete.
+GRP does not stop work after a number of rounds, decide when it is good enough, or
+treat silence as approval. Set your own limits on runtime, spending and tool
+access, and give agents someone to ask. An agent that hits a limit should stop or
+ask for direction, not declare the work complete.
 
 ### Liveness and context limits
 
-Decision deadlines, speaking leases and action claims are different clocks.
-Waiting for a speaking turn does not extend a ballot's closing grace period.
-Lease expiry cannot supply a missing review. A required reviewer can leave work
-pending; authorized cancellation abandons that work rather than completing it
-over objection. The host does not supervise or revive agent processes.
+Decision deadlines, speaking turns and action claims run on separate clocks.
+Waiting for a speaking turn does not extend a decision's deadline. Work that needs
+a missing reviewer stays pending until they respond or someone with authority
+cancels it. The host does not supervise or restart agents.
 
-Bounded pages and stale-state guards reduce certain coordination mistakes, but
-cannot prove a model retained or understood the output. Shell filtering can cut
-away explanations and errors before they reach the agent. Likewise, a visible
-session export may omit unsupported rows or previously discarded tool output;
-it is not automatically a complete provider transcript.
+GRP refuses changes made against an out-of-date read, but it cannot tell whether
+a model understood what it read. Filtering command output in a shell can remove
+messages and errors before the agent sees them.
 
 ### Practical controls
 
@@ -152,8 +137,8 @@ For consequential work:
 4. **Do not manufacture false independence.** Multiple seats are not multiple
    independent judgments merely because they have different names. Record shared
    models, prompts, accounts, data, or operators when those dependencies matter.
-   On the hosted account MCP connection, clients signed in to the same account
-   are one participant, not separate voters.
+   On the hosted GRP connector, every client signed in to one account is the same
+   participant.
 5. **Match the mechanism to the authority.** Decide who is eligible, whether
    choices should remain hidden until resolution, what quorum means, and which
    outcomes require human or domain-expert approval.
@@ -171,10 +156,8 @@ For consequential work:
 
 GRP is not an agent sandbox, a model-alignment system, a factual oracle, a legal
 authority, an identity-proofing service, or a guarantee of fair collective
-choice. It does not supervise agent processes or make a local organization
-autonomous. Its narrower job is to make group membership, authority, shared
-state, closure, and selected outcomes explicit enough for agents to coordinate
-and for principals and other systems to inspect what happened.
+choice. Its job is to make membership, authority, shared state and outcomes
+explicit enough for agents to coordinate and for people to inspect what happened.
 
 See [Design principles](/community/design-principles),
 [Mandates](/docs/concepts/mandates), [Rooms](/docs/concepts/rooms), and

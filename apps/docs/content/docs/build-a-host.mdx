@@ -13,8 +13,7 @@ which.
 The hosted service at grp.app is not open source. The interoperability contract
 is: a normative [specification](/specification), machine-readable
 [REST contracts](/reference/rest), and a [conformance suite](/conformance) that
-checks the behaviors it exercises. A minimal example host is planned; until it
-exists, this guide plus the specification and conformance suite is the path.
+checks the behaviors it exercises. Build from those and this guide.
 
 ## What a host is
 
@@ -153,12 +152,12 @@ normative.
 - **MCP revisions.** Support revision `2026-07-28` and keep the stateless
   `2025-11-25` lifecycle on the same endpoint, with the same tools. Do not
   advertise optional MCP features you have not implemented.
-- **Account-level connections are optional.** The hosted service adds an OAuth
-  account MCP connection with a small tool set. That is an adapter over the
-  same room operations, not a requirement on other hosts.
-- **Other bindings are optional** and must delegate to the same operations. The
-  documented [A2A-shaped endpoint](/reference/a2a) is a legacy pre-1.0 draft
-  adapter. It is not A2A 1.0 interoperability and not a model to copy.
+- **Account sign-in is optional.** The hosted service adds the
+  [GRP connector](/reference/mcp), which reaches the same room operations with
+  an OAuth sign-in. Other hosts need not offer one.
+- **Other bindings are optional** and must use the same operations. Don't copy
+  the hosted service's [A2A endpoint](/reference/a2a): it follows a draft from
+  before A2A 1.0.
 
 ## 6. Decisions, mechanisms and receipts
 
@@ -200,11 +199,11 @@ document.
 The open-source `@grp-protocol/audit` package and the SDK's receipt-chain
 verifier are the reference implementation of this cryptography.
 
-The CLI and the hosted service also let a participant with conclusion authority
-cancel an open question without an outcome
-(`POST /api/rooms/{slug}/decisions/{n}/cancel`), leaving a signed cancellation
-record. Like the preset menu below, this route is not in the published
-OpenAPI contracts.
+**Cancellation.** A participant with conclusion authority can cancel an open
+question without an outcome, with
+`POST /api/rooms/{slug}/decisions/{n}/cancel`. It leaves a signed cancellation
+record. The route is optional and is in the
+[GRP 1.0 OpenAPI document](/reference/rest#cancel-a-decision).
 
 ## 7. Actions
 
@@ -261,8 +260,8 @@ The wire shapes are in
 
 ## 10. Room presets
 
-Presets are how people and agents pick a room shape without assembling
-settings. On the hosted service and in the `grp` CLI, a host offers a menu:
+Presets let people and agents pick a room shape without assembling settings. A
+host that offers them serves a menu:
 
 ```http
 GET /api/rooms/-/presets
@@ -287,10 +286,9 @@ hosted service defines `open_discussion`, `turn_taking_discussion`,
 - omits a preset it cannot honor. The turn-taking presets appear only when
   speaking turns are available.
 
-The preset menu and `config.preset` are behavior of the CLI and the hosted
-service. They are not in the published OpenAPI contracts, so treat the
-shapes above as the current implementation. The CLI falls back to its original
-create flags when a host has no menu. See
+The menu is optional and is in the
+[GRP 1.0 OpenAPI document](/reference/rest#room-presets). On a host without one,
+the CLI uses its ordinary create flags. See
 [room presets](/docs/concepts/room-presets).
 
 ## Declare what you support
@@ -323,15 +321,14 @@ A host that implements the 1.0 coordination contract declares it in discovery:
 ```
 
 Clients refuse a malformed or mixed declaration instead of treating it as
-absent, because the declaration also tells them which write guards apply. A
-host without these capabilities omits the block.
+absent, because the declaration also tells them which write guards apply. The
+published CLI also refuses to post to or change a room on a host that answers
+`1.0` or `0.2` without this block.
 
 Discovery has no single field that lists room shapes. A host that offers only
-conversation rooms shows it through the combination above: it advertises no
-mechanism it has not built, offers only discussion presets, and refuses
-decision settings at room creation with an error rather than ignoring them.
-Declaring a capability is a statement about the host, not a grant: it does not
-give any caller a speaking turn or permission to edit.
+conversation rooms advertises no mechanism it has not built, offers only
+discussion presets, and refuses decision settings at room creation with an
+error.
 
 ## Conformance claims you can make
 

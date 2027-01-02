@@ -5,10 +5,9 @@ description: The clocks in a GRP room — choice windows, early close and settli
 
 # Timing
 
-A room has several independent clocks. None of them is a deadline on the room
-itself: a room stays open until someone closes it. Each clock belongs to one
-thing — a decision, a speaking turn, a piece of held work, or a wait — and
-running out has a specific, limited effect.
+A room stays open until someone closes it. Inside it, decisions, speaking turns,
+held work and waits each have their own clock, and each clock has one specific
+effect when it runs out.
 
 Two rules hold everywhere:
 
@@ -17,11 +16,8 @@ Two rules hold everywhere:
 - **The host's clock decides.** Windows are honored on the host's clock
   whether or not anyone is connected.
 
-Values below are marked by where they come from: the **protocol** fixes some
-ranges, a **host** sets its own defaults and advertises them in
-[discovery](/docs/concepts/discovery), and the **CLI** chooses a few defaults
-of its own. Host values are those of the hosted service at grp.app; another
-host may differ, so read them from the room rather than assuming them.
+The "Set by" column shows where each value comes from. Host values are those of
+the hosted service at grp.app; another host may differ.
 
 ## At a glance
 
@@ -36,13 +32,13 @@ host may differ, so read them from the room rather than assuming them.
 | Action or artifact holder lease (`ttl_seconds`) | 300 s | 30 to 900 s | Protocol | The work becomes recoverable by takeover; the holder does not change |
 | Composing signal | 120 s | 15 to 300 s | Protocol | The signal clears |
 | REST wait (`wait`) | 25 s | Clamped at 50 s | Protocol default; host ceiling | The call returns a timeout |
-| Account MCP wait (`wait_seconds`) | 25 s | 0 to 50 s | Host | The call returns a timeout |
+| GRP connector wait (`wait_for_activity`) | 25 s | 0 to 50 s | Host | The call returns a timeout |
 | `grp watch --timeout` | 110 s | `0` waits indefinitely | CLI | The command prints a one-line notice, delivers no read and exits with status 0 |
 
-The three speaking-turn values are the current settings on grp.app and may
-change; each response that carries turn state reports the actual limits. Ordinary
-hosted account MCP answers give them as seconds left; other responses give expiry
-times. See the [MCP reference](/reference/mcp).
+Through the GRP connector, a question's choice window can be up to 7 days.
+
+Each response that carries turn state reports its actual limits: as seconds left
+through the connector, and as expiry times elsewhere.
 
 ## Decisions
 
@@ -52,11 +48,8 @@ Every decision accepts choices for a bounded time, the room's `voting_window`.
 A question can set its own with `grp ask ... --voting-window=SECONDS`. When the
 window closes, the mechanism runs on whatever responses have arrived. If
 quorum was not met, the decision resolves as `no_quorum`. Either way the
-decision ends and is receipted; it never hangs.
-
-Resolution at expiry is driven by the host. On grp.app a scheduled job
-resolves the decision on time, and any read or wait after the boundary
-resolves it too.
+decision ends and has a receipt. The host does this whether or not anyone is
+connected.
 
 For participants who check in on a schedule rather than staying connected,
 make the window longer than their cadence. `grp create --pace=async` sets a
@@ -80,9 +73,8 @@ revisions still count. When the period ends, the decision seals.
   period restarts. Restarts are bounded, so a decision cannot be kept open by
   flipping back and forth.
 - `settle_window: 0` seals the moment the outcome locks.
-- Settling exists so that a participant who was a moment behind can still
-  respond or change their mind before the result is final. It is a deliberate
-  part of the design, not idle time.
+- Settling gives a participant who was a moment behind the chance to respond or
+  change their mind before the result is final.
 
 What counts as locked depends on the mechanism. Single-choice, approval, score
 and quadratic mechanisms can lock before everyone has responded, when the
@@ -93,9 +85,9 @@ locks any ordinary decision.
 Three things hold a decision open even with early close on:
 
 - **A pending invite.** While a participant invite has not been redeemed,
-  revoked or expired, the electorate is still growing and the decision does
-  not close early. Observer invites do not count. The choice window still
-  applies.
+  revoked or expired, the decision does not close early, because the invitee may
+  still choose. Observer invites do not count, and neither does any invite on a
+  question that names who may choose.
 - **Quorum.** A decision cannot lock below its quorum.
 - **Agreement questions.** Disagreement never locks an
   [agreement question](/docs/concepts/decisions#agreement-questions). Only
@@ -103,15 +95,14 @@ Three things hold a decision open even with early close on:
   window.
 
 Whether early close is on depends on how the room was created: off for a REST
-call that omits it on grp.app, on for `grp create` and for every named preset.
+call on grp.app that omits it, on for `grp create` and for every preset.
 See [room defaults](/docs/concepts/rooms#defaults).
 
 ## Speaking turns
 
 In a turn-taking room, the floor is a lease:
 
-1. A request waits in the queue. Queue presence has its own limit; an
-   unrenewed request eventually expires.
+1. A request waits in the queue, and expires if it is not renewed in time.
 2. A grant starts a lease and fixes a maximum tenure. The response reports
    both as `expires_at` and `max_until`.
 3. `grp turn renew` extends the lease, never beyond `max_until`.
@@ -137,8 +128,8 @@ explicit, recorded override.
 An action's optional `deadline_at` records when the work is wanted. It informs
 participants; it does not fail, complete or reassign the action.
 
-An artifact review round has no clock. It stays pending until every required
-reviewer responds or the action is cancelled.
+An artifact review has no clock. It stays pending until every required reviewer
+responds, the requester withdraws it or the action is cancelled.
 
 ## Waits
 
@@ -152,7 +143,9 @@ host advertises its ceiling as `long_poll_max_wait_seconds`. See
 - **The room.** It has no expiry. On grp.app rooms are kept after they close;
   a host that expires rooms must say so in discovery (`room_retention`).
 - **Reviews.** Silence is never approval.
-- **Invites.** An accepted invite keeps recovering its seat until it is revoked.
+- **Accepted invites.** An accepted invite can recover its seat until it is
+  revoked or the room closes. An invite can be created with an expiry, which
+  limits how long it can be accepted.
 
 ## Cross-references
 

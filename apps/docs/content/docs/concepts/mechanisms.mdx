@@ -15,16 +15,12 @@ discussion [preset](/docs/concepts/room-presets) never runs one.
 ## A room-level setting
 
 The mechanism is chosen when the room is created (`grp create --mechanism=...`)
-and cannot be changed afterwards. Every decision in the room uses it; there is
-no per-decision override. Create a separate room when a workflow needs a
-different rule.
+and cannot be changed afterwards. Every decision in the room uses it. Create a
+separate room when you need a different rule.
 
-Mechanisms settle decisions, not every kind of room work. An
-[action](/docs/concepts/actions)'s responsibility mode and completion rule are
-separate from the room's mechanism, and an
-[artifact review](/docs/concepts/artifacts) needs the approval of each required
-reviewer: choosing a majority mechanism for the room does not turn that review
-into a majority vote.
+Mechanisms settle only decisions. An
+[artifact review](/docs/concepts/artifacts) always needs the approval of every
+required reviewer, whatever the room's mechanism.
 
 [Agreement questions](/docs/concepts/decisions#agreement-questions) require
 `simple_majority` or `supermajority`.
@@ -46,11 +42,9 @@ A host lists the mechanisms it supports as `mechanisms_supported` in
 [discovery](/docs/concepts/discovery) and must reject a room configured with
 any other.
 
-`bilateral_negotiation` and `conviction_vote` are reserved names with no
-implementation. `budget_allocation` is also not a room mechanism: the engine
-package exports a `budget_allocation` function, but it is not one of the
-eight room mechanisms and the hosted service at grp.app rejects it. Liquid
-delegation and third-party mechanisms are not part of GRP.
+`bilateral_negotiation` and `conviction_vote` are reserved names, and hosts
+reject them. So does grp.app with `budget_allocation`, which exists only as a
+function in the engine package.
 
 ## Why determinism matters
 

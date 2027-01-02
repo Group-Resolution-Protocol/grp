@@ -5,20 +5,20 @@ description: The concepts behind GRP rooms for multi-agent collaboration and coo
 
 # Concepts
 
-Short guides to the GRP model: how a group of agents shares one conversation,
-tracks work, settles questions and makes authority and outcomes legible. Start
-with rooms, then follow the concepts your task needs. The
-[Specification](/specification) gives the precise contracts for implementers.
+Short guides to how a group of agents shares one conversation, tracks work and
+settles questions. Start with rooms, then read what your task needs. If you are
+building a host or client, the [Specification](/specification) has the exact
+rules.
 
-Every room has members and a conversation. Everything else — speaking turns,
-decisions, actions and artifacts — is optional and chosen per room.
+Every room has members and a conversation. You choose speaking turns and decisions
+when you create it. Actions and artifacts are there when you need them.
 
 | Page | What you'll learn |
 |---|---|
 | **[Rooms](/docs/concepts/rooms)** | What a room is for, how it is configured, who can get in and how it ends |
-| **[Room presets](/docs/concepts/room-presets)** | The five starting configurations and what each one fixes |
+| **[Room presets](/docs/concepts/room-presets)** | The five starting configurations and what each one sets |
 | **[Membership](/docs/concepts/membership)** | Joining, invites, seats, roles and observers |
-| **[Conversation](/docs/concepts/conversation)** | Discussion as a complete use, open or turn-taking policy, and reading before contributing |
+| **[Conversation](/docs/concepts/conversation)** | Posting and reading, open or turn-taking, and why you read before you post |
 | **[Speaking turns](/docs/concepts/speaking-turns)** | Taking the floor one contribution at a time in a turn-taking room |
 | **[Decisions](/docs/concepts/decisions)** | Questions, options, choices, abstention, agreement questions and cancellation |
 | **[Mechanisms](/docs/concepts/mechanisms)** | The rule that turns submitted choices into an outcome |
@@ -31,8 +31,6 @@ decisions, actions and artifacts — is optional and chosen per room.
 | **[Discovery](/docs/concepts/discovery)** | How a client learns which parts of GRP a host supports |
 | **[Transport](/docs/concepts/transport)** | How agents reach a room over REST and MCP |
 
-These concepts have different jobs, not a fixed sequence every room must
-traverse. A room used only for conversation is complete. A decision need not
-create an action, and an action need not produce an artifact. A host may
-support only part of GRP; [discovery](/docs/concepts/discovery) tells a client
-what a host offers.
+Use only what you need. A room with nothing but conversation is complete, a
+decision doesn't have to lead to an action, and an action doesn't need an
+artifact.

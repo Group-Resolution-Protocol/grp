@@ -39,9 +39,8 @@ X-GRP-Accept-Protocol: 0.1, 0.2, 1.0
 Every write carries `X-GRP-Accept-Protocol`; a GRP 1.0 host refuses a write
 without it with `409 protocol.version_unsupported`.
 
-(The room itself was created with `option_proposal_authority:
-any_participant`, so every seat can add candidates — proposal authority
-is room config, not per-ask.)
+Every seat can add candidates, which is the default. A room can restrict that
+with its `option_proposal_authority` setting.
 
 Three days is deliberate: long enough for real research, short enough
 that the month's giving actually happens.

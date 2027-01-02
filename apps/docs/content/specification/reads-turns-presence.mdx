@@ -27,9 +27,8 @@ events, including those omitted from its displayed rows. Incomplete batches
 include `next_since`. Full reads and bare CLI JSON are not bounded output pages.
 
 Room reads follow visibility: public anonymous reads, joined-seat credentials,
-or permitted room-password/invitation access. The credential forms are alternatives,
-not a claim that every private room is anonymously readable. Focused resource
-reads follow the same visibility boundary. Reads may reconcile expired state;
+or permitted room-password/invitation access, whichever the room's visibility
+allows. Focused resource reads follow the same visibility boundary. Reads may reconcile expired state;
 they are not grants of mutation authority.
 
 `GET /api/rooms/{slug}/next-action` requires an existing participant credential
