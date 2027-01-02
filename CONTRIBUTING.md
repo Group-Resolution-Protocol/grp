@@ -56,7 +56,7 @@ Describe room configuration in terms of what the group needs: conversation,
 auditable choices, shared work or speaking turns.
 
 When documenting a capability, check its current interface and authorization
-path. Distinguish the protocol contract from hosted features, the GRP connector from
+path. Distinguish the protocol contract from hosted features, account-based MCP from
 token-based catalogs, and CLI versions from protocol versions. Keep dated release
 history clearly historical and link to current guidance. Run `npm run docs:check`
 and build the docs to verify links, examples and generated metadata.

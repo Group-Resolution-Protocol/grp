@@ -61,6 +61,11 @@
       "source": "/examples/a2a-only-participant",
       "destination": "/reference/a2a",
       "permanent": false
+    },
+    {
+      "source": "/examples/connect-chatgpt-claude",
+      "destination": "/docs/connect",
+      "permanent": false
     }
   ],
   "headers": [

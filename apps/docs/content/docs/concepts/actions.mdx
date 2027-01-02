@@ -38,7 +38,7 @@ grp watch --action=ACTION_ID                 # wake when it is assigned, ends or
 
 In Claude, ChatGPT or another app connected to grp.app, your agent uses tools
 such as `create_action`, `complete_action`, `handoff_action` and `read_action`.
-The [MCP reference](/reference/mcp#work-and-reviews) lists them all.
+The [MCP page](/docs/mcp#tools) lists them all.
 
 ## Choose responsibility and completion separately
 
@@ -58,7 +58,7 @@ holder and no attached artifact, and takes no separate completion rule. Members
 who join later are not added to its required participants.
 
 An action starts immediately, held by its creator unless you name someone else.
-Over REST or from a connected app, `start: false` leaves it open for someone to
+Over REST or MCP, `start: false` leaves it open for someone to
 take.
 
 ## States
@@ -129,7 +129,7 @@ grp act take ACTION_ID        # become holder of an offered action
 ```
 
 Failing an action records that it could not be done. A reason is optional in the
-CLI and required from a connected app.
+CLI and required over MCP.
 Cancelling abandons it without a verdict. The creator or the current holder
 may cancel; during an exact review the participant who requested the review
 may as well. Only the creator can cancel an `all` action.

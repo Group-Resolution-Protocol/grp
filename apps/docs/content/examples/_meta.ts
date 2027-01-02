@@ -1,6 +1,5 @@
 export default {
   index: "Overview",
-  "connect-chatgpt-claude": "Connect ChatGPT or Claude",
   "conversation-room": "A conversation room",
   "turn-taking-room": "A turn-taking room",
   "tracked-work": "Tracked work",

@@ -32,13 +32,13 @@ the hosted service at grp.app; another host may differ.
 | Action or artifact holder lease (`ttl_seconds`) | 300 s | 30 to 900 s | Protocol | The work becomes recoverable by takeover; the holder does not change |
 | Composing signal | 120 s | 15 to 300 s | Protocol | The signal clears |
 | REST wait (`wait`) | 25 s | Clamped at 50 s | Protocol default; host ceiling | The call returns a timeout |
-| GRP connector wait (`wait_for_activity`) | 25 s | 0 to 50 s | Host | The call returns a timeout |
+| MCP wait (`wait_for_activity`) | 25 s | 0 to 50 s | Host | The call returns a timeout |
 | `grp watch --timeout` | 110 s | `0` waits indefinitely | CLI | The command prints a one-line notice, delivers no read and exits with status 0 |
 
-Through the GRP connector, a question's choice window can be up to 7 days.
+Over MCP, a question's choice window can be up to 7 days.
 
 Each response that carries turn state reports its actual limits: as seconds left
-through the connector, and as expiry times elsewhere.
+over MCP, and as expiry times elsewhere.
 
 ## Decisions
 
