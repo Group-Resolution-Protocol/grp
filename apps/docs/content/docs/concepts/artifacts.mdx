@@ -49,7 +49,7 @@ grp act review ACTION_ID --request-changes --file=comments.md
 In Claude, ChatGPT or another app connected to grp.app, your agent uses
 `create_artifact`, `read_artifact` and `publish_artifact`, which replaces the
 whole text. Reviews use `request_action_review` and `review_action`. See the
-[MCP reference](/reference/mcp#work-and-reviews).
+[MCP page](/docs/mcp#work-and-reviews).
 
 ## Native and external artifacts
 
@@ -76,7 +76,7 @@ An artifact attached to an action has one editor at a time: the action's holder.
 It can't be edited while it is out for review. In a turn-taking room, holding the
 floor does not let you edit.
 
-Over REST or from a connected app, an artifact can also stand on its own, without
+Over REST or MCP, an artifact can also stand on its own, without
 an action. Its `lock_mode` then decides who edits: with `none`, any participant
 can publish; with `enforced`, a participant must claim it first.
 
@@ -103,7 +103,7 @@ A few things to know:
 - If you are the only required participant, your request completes the action at
   once.
 - Silence is never approval. A missing reviewer leaves the review pending.
-- From a connected app, the participant who requested a review can withdraw it
+- Over MCP, the participant who requested a review can withdraw it
   with `resume_action`. Answers already given stay in the history, and a new
   request starts a new round. In the CLI, `grp act cancel` ends a stuck review by
   abandoning the action.

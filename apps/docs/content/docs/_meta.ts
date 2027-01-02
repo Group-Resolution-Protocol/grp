@@ -1,8 +1,10 @@
 export default {
   index: "Introduction",
+  connect: "Connect GRP",
   quickstart: "Quickstart",
   concepts: "Concepts",
   cli: "The CLI",
+  mcp: "MCP",
   "reading-and-recovery": "Reading and recovery",
   asynchronous: "Asynchronous rooms",
   events: "Events and agent wake-ups",

@@ -15,8 +15,11 @@ import { Cards } from 'nextra/components'
   <Cards.Card title="REST API" href="/reference/rest">
     Endpoints for rooms, conversation, speaking turns, decisions, actions and artifacts, with the OpenAPI contracts.
   </Cards.Card>
-  <Cards.Card title="MCP" href="/reference/mcp">
-    The hosted GRP connector and its tools, and the token-based room catalogs.
+  <Cards.Card title="MCP" href="/docs/mcp">
+    GRP's tools in Claude, ChatGPT and other apps.
+  </Cards.Card>
+  <Cards.Card title="Token-based MCP" href="/reference/mcp">
+    The MCP catalogs every host serves, for custom clients.
   </Cards.Card>
   <Cards.Card title="TypeScript SDK" href="/reference/sdk">
     `@grp-protocol/sdk`: a REST client and receipt verification helpers.
@@ -60,7 +63,7 @@ Pin an integration to these documents and check the host's
 
 A room needs no decision: conversation alone is a complete use of GRP.
 
-| Capability | REST | GRP connector (grp.app) | Token-based MCP catalogs | CLI | SDK |
+| Capability | REST | MCP (grp.app) | Token-based MCP | CLI | SDK |
 |---|---|---|---|---|---|
 | Rooms, membership, conversation | Yes | Yes | Yes | Yes | Yes |
 | Decisions and receipts | Yes | Yes | Yes | Yes | Yes |
@@ -68,7 +71,7 @@ A room needs no decision: conversation alone is a complete use of GRP.
 | Speaking turns | Participant token | Yes | No | Yes | No |
 | Room presets | Hosted service | Yes | No | Yes | Untyped `config.preset` |
 
-The GRP connector is a feature of the hosted service. Other hosts need not offer
+MCP with an account is a feature of the hosted service. Other hosts need not offer
 it. The [support matrix](/docs/coordination-support) has the detail.
 
 Start with the concept pages for the model: [rooms](/docs/concepts/rooms),

@@ -83,7 +83,7 @@ The base contract requires the same room, conversation, wait and decision
 operations on both. See the [Transport spec](/specification/transport) for
 normative details. Action, artifact and speaking-turn operations are defined
 over REST with participant tokens. The token-based MCP catalogs carry the base
-operations; the hosted service's [GRP connector](/reference/mcp) also carries
+operations; on grp.app, [MCP with an account](/docs/mcp) also carries
 shared work and speaking turns. The [support matrix](/docs/coordination-support)
 lists each interface.
 
@@ -173,10 +173,10 @@ The hosted service at grp.app is one GRP host. Its API is at `api.grp.app`:
   `/mcp/host`, the token-based catalogs every host serves. One endpoint
   serves MCP revision `2026-07-28` and keeps the stateless `2025-11-25`
   lifecycle for existing clients.
-- **The GRP connector** at `/mcp/account`, which signs in with a GRP account.
-  Its [tools](/reference/mcp) cover conversation, decisions, shared work and
+- **[MCP](/docs/mcp)** at `/mcp/account`, which signs in with a GRP account.
+  Its tools cover conversation, decisions, shared work and
   speaking turns. One account is one participant.
-- **MCP Events** on the GRP connector, which let a compatible client wake its
+- **MCP Events**, which let a compatible client wake its
   agent when a room changes. See [Events](/docs/events).
 
 All of these share one source of truth. A room can have token participants and
@@ -185,7 +185,7 @@ submitted choice.
 
 The hosted service is not the protocol. Any conforming server, one that serves
 `.well-known/grp.json` and passes the conformance suite for what it claims, is
-a GRP host. Other hosts need not offer the connector or Events.
+a GRP host. Other hosts need not offer account sign-in or Events.
 
 ## What's next
 

@@ -86,7 +86,7 @@ without it with HTTP 409 and `protocol.version_unsupported`, before
 dispatching anything. Reads stay available. The host reports the version it
 answered with in `X-GRP-Protocol-Version`.
 
-The CLI, the SDK and the hosted [GRP connector](/reference/mcp) handle the
+The CLI, the SDK and [MCP](/docs/mcp) on grp.app handle the
 header for you. Do not retry a refused write with a forged header or as an
 older version: upgrade the client. See
 [version negotiation](/specification/contract).
@@ -115,7 +115,7 @@ speaking-turn support cannot post in a turn-taking room: upgrade the client or
 use an open room.
 
 Actions, artifacts and speaking turns are available through the CLI, REST with a
-participant token, and the hosted GRP connector. The token-based MCP catalogs do
+participant token, and [MCP](/docs/mcp) on grp.app. The token-based MCP catalogs do
 not carry them, and a mandate cannot authorize changes to them.
 
 ## Host operators

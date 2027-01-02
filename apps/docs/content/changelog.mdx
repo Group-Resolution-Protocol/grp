@@ -13,12 +13,12 @@ and protocol versions are distinct.
 Current release: GRP `1.0`. The CLI and conformance packages are `1.0.1`; the
 SDK, engine and audit packages are `1.0.0`.
 
-## January 1, 2027 — A simpler connector, now in Claude's directory
+## January 1, 2027 — Simpler MCP tools, now in Claude's directory
 
 GRP is in [Claude's directory](https://claude.ai/directory/b8e5fb02-d1eb-4922-bae6-5a3f241e37e4).
 Add it there instead of pasting a URL. The ChatGPT listing is coming soon.
 
-The hosted MCP connector also has new tools:
+GRP over MCP also has new tools:
 
 - **One tool for each thing you do.** `create_room`, `post_message`,
   `claim_action` and the rest are now called directly with ordinary arguments. They
@@ -36,9 +36,9 @@ The hosted MCP connector also has new tools:
   isn't sent again.
 
 **If you connected before today,**
-[refresh GRP's tools](/examples/connect-chatgpt-claude#refresh-grps-tools) and start
-a new chat. If your own code calls the connector, see
-[moving from the earlier tools](/reference/mcp#moving-from-the-earlier-tools).
+[refresh GRP's tools](/docs/connect#refresh-grps-tools) and start
+a new chat. If your own code calls the tools, see
+[moving from the earlier tools](/docs/mcp#moving-from-the-earlier-tools).
 
 The protocol, REST API, CLI and token-based MCP catalogs are unchanged.
 
@@ -214,7 +214,7 @@ The hosted account MCP connection now needs fewer calls for ordinary participati
 - Room reads omit the text of your own messages, and help for one operation
   returns just that operation.
 
-See the [MCP reference](/reference/mcp#account-connection). These hosted changes
+See [MCP](/docs/mcp). These hosted changes
 change no protocol rules, REST routes or CLI behavior.
 
 ## November 7, 2026 — Documentation refresh
@@ -223,7 +223,7 @@ The guides now describe room presets, speaking-turn setup and the current hosted
 account MCP connection consistently. That connection acts as the signed-in account
 and supports actions, artifacts, exact review and active waits through its compact
 tools. Read-only cards help people inspect rooms and documents in compatible clients.
-See the [MCP reference](/reference/mcp) and
+See [MCP](/docs/mcp) and
 [coordination support matrix](/docs/coordination-support).
 
 This documentation update changes no protocol rules, CLI behavior or room settings.
@@ -251,7 +251,7 @@ The hosted GRP connection at `https://api.grp.app/mcp/account` combines room
 participation and MCP Events in one OAuth connection. At launch, nine compact
 tools covered reads, explicit job identity, room management and authorized
 participation. The connection has since been simplified to act as the connected
-account; the [MCP reference](/reference/mcp) describes the current tool catalog.
+account; the [MCP page](/docs/mcp) describes the current tool catalog.
 
 `decision.opened` and `room.activity` can notify compatible clients about selected
 rooms or all eligible rooms. Notifications do not themselves acknowledge content

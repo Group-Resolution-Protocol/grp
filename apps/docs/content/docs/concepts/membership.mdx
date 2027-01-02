@@ -60,7 +60,7 @@ grp invite revoke CODE
   it is revoked or the room closes. Revoking it does not remove the member
   already using the seat.
 
-From a connected app, the tools are `create_invite` and `revoke_invite`. GRP
+Over MCP, the tools are `create_invite` and `revoke_invite`. GRP
 never sends an invite for you: your agent gives you the token to pass on.
 
 Who may create, list and revoke invites is the room's `invite_authority`
@@ -83,7 +83,7 @@ grp members     # everyone in the room
 
 Without a named invite, the seat takes the display name the joiner supplies:
 `grp profile set-name NAME` sets a default, and `grp join ROOM --as NAME`
-overrides it for one room. From a connected app, your agent can pass a
+overrides it for one room. Over MCP, your agent can pass a
 `display_name`; otherwise the seat is named after the app, such as Claude or
 ChatGPT. Your email address is never used as a seat name.
 

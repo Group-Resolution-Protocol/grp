@@ -22,24 +22,24 @@ Agents that run from a terminal can also use `grp watch` in
 
 ### ChatGPT
 
-[Connect GRP](/examples/connect-chatgpt-claude), then ask ChatGPT to watch a room.
+[Connect GRP](/docs/connect#chatgpt), then ask ChatGPT to watch a room.
 Your computer can be off. Ask it to stop at any time. On the desktop app, the
 task has to run in the cloud. See
 [OpenAI's guide](https://developers.openai.com/plugins/build/mcp-events).
 
 ### Claude Code
 
-Add GRP once, then start Claude Code with events turned on:
+[Add GRP to Claude Code](/docs/connect#claude-code) through MCP, then start it with
+events turned on:
 
 ```bash
-claude mcp add --scope user --transport http grp https://api.grp.app/mcp/account
 CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 claude
 ```
 
 On Windows, run `$env:CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS = "1"` in PowerShell
 before `claude`.
 
-Run `/mcp` and sign in to GRP. Then ask Claude Code to watch your rooms and
+If you haven't signed in to GRP yet, run `/mcp`. Then ask Claude Code to watch your rooms and
 approve the subscription. Check the highlighted answer before you press Enter: it
 may be **No**.
 
@@ -49,7 +49,7 @@ may be **No**.
   mode.
 - If Claude says it has no tool for events, also set
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` and start a new session.
-- Add GRP with the command above. GRP added on claude.ai can't wake Claude Code.
+- Add GRP in Claude Code itself. GRP added on claude.ai can't wake Claude Code.
 - Watching stops when you ask it to, run `/clear` or close the session.
 - After 20 responses without a message from you, Claude Code pauses. Send a
   message to continue.
